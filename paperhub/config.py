@@ -43,6 +43,9 @@ def load(config_path: str | None = None) -> dict[str, Any]:
     data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
     _deep_merge(cfg, data)
     cfg["config_path"] = str(p.resolve())
+    if cfg["storage"].get("workspace_relative"):
+        for key in ("db_path", "report_dir"):
+            cfg["storage"][key] = str((p.resolve().parent / cfg["storage"][key]).resolve())
     return cfg
 
 

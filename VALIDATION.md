@@ -1,32 +1,27 @@
-# PaperHub 0.7.0 验证记录
+# PaperHub 0.8.0 验证记录
 
-## 复现与修复范围
+## 已执行的检查
 
-在 0.6.1 新工作区中，页面在没有当前索引时会走旧库接口。聚类返回 HTTP 409，时间线在缺少外部库时返回 HTTP 500。0.7.0 只使用当前工作区。空库打开检索、聚类、时间线均能返回正常空结果，未建索引时引导去采集或建索引。索引不可读时可重新构建。时间线不依赖索引。
+- 在 Linux x86_64、CPython 3.12 上从源码包启动，解压路径含中文和空格。启动器安装依赖后 `pip check` 通过。根目录测试共 60 项通过，含 12 项托管相关测试。测试客户端有一条 Starlette 对 httpx 的弃用提示。
+- 在 Chromium 中操作实际服务，配置两个目录，扫描四个位置的三份不同 PDF。页面显示两个来源、三份托管文件、四条来源记录。全文检索命中三篇。检查了文件夹浏览、时间证据、详情返回、编辑、暂停、启用以及窄屏布局。未观察到脚本异常或失败的 HTTP 请求。
+- 独立 HTTP 测试同时启动服务和工作进程。移走两处原件后，仍能从搜索结果打开字节一致的托管 PDF。聚类、组内成员和文件修改时间线返回预期结果。
+- 用 0.7.0 创建真实格式的临时工作区并导入一份嵌套目录下的 PDF。用 0.8.0 补托管，未托管数从 1 变为 0。停用原目录，生成快照并移动到其他路径，移走原工作区。两边只读校验均为 0 个错误，原层级和文件字节一致。
+- 自动用例还覆盖空目录、排除目录、重叠来源、定时扫描、反复扫描、不同文件同名替换、托管副本损坏后修复、补托管原件缺失、历史版本打开和离线重新解析。用模拟的 Chrome、Edge 共用格式及 Firefox 下载数据库验证时间匹配、冲突保留和换副本后避免丢失已确认时间。用模拟下载响应验证本地文件和在线采集共用托管库。
 
-## 已执行
+## 验证边界
 
-- 在 Linux x86_64、CPython 3.12.16 上解压到含中文和空格的路径，从零安装，pip check 通过。用默认工作区和指定配置分别启动过服务。
-- 根目录 tests 共 48 项通过。覆盖本地采集、任务恢复、单篇与重复文本、组内检索、分页、跨年 ISO 周、不完整发表日期、同一论文多份文件、索引失败回退、索引删除与损坏、变更文件重新提取、重复扫描复用，以及收件箱、综述和训练的已有用例。测试客户端依赖有一条 Starlette 关于 httpx 的弃用提示。
-- 用独立服务进程、真实工作进程和临时工作区跑 HTTP 检查。目录带有中文、空格和 #，扫描大写扩展名 PDF，检索只出现在正文的词，打开原 PDF 对照字节，核对分组成员与时间线。
-- Chromium 网页操作使用 9 份生成的文本型 PDF。全部提取到正文，自动分成 3 组，acoustic 命中 2 篇。点击分组、论文详情、返回列表及时间线柱条均可用。指定 2 组后能切回原来的 3 组索引。检查期间未观察到页面脚本异常或失败的 HTTP 请求。
-- 2 万条合成题名和摘要的检查使用 10 种模板和 25 个发表年份。聚类成员总数 20,000，时间线合计 20,000，acoustic 命中 2,000。此项只校验数据覆盖与检索计数，不能用于推断 2 万篇真实 PDF 的解析速度、磁盘需求或聚类质量。
+本次没有使用个人真实论文或浏览器记录。未执行真实两万篇 PDF 的吞吐量测试、线上会议采集、云端训练或 OCR 效果评测。原生 Windows 和实际跨操作系统迁移尚未实测。Windows 启动器、Windows 和 Ubuntu 的 [CI 示例](docs/ci/smoke.yml.example) 随源码提供。
 
-## 平台和范围限制
+## 本机复测
 
-Windows x64 提供批处理启动器，已对 CPython 3.12 检查 PyMuPDF、NumPy、SciPy、scikit-learn、PyArrow 和 Pydantic 等主要依赖的 Windows 安装包解析。未在原生 Windows 运行。[Windows 和 Ubuntu 的 GitHub Actions 配置示例](docs/ci/smoke.yml.example) 随源码提供。仓库未启用此工作流，可按下方步骤在本机复测。
-
-本次使用独立测试材料。未访问用户的实际论文目录，未执行云端训练、线上采集验收或 OCR 效果评估。网络服务和可选模型需按本机环境配置。
-
-## 自行复测
-
-先按 README 启动一次，或给启动器加 --setup-only。下述脚本在临时目录创建数据。基础验收可只执行 smoke.py，规模检查不读取论文库。完整回归测试需安装额外测试依赖。
+在解压后的项目根目录运行。`smoke.py` 使用临时工作区，完整回归测试需要额外的测试依赖。对实际托管库的只读校验请使用 README 里的 `verify_vault.py`。
 
 Windows PowerShell
 
 ```powershell
+.\start.bat --setup-only
+.\.venv\Scripts\python.exe -m pip check
 .\.venv\Scripts\python.exe scripts\smoke.py
-.\.venv\Scripts\python.exe scripts\check_scale.py --count 20000
 .\.venv\Scripts\python.exe -m pip install "pytest>=8" "httpx==0.28.1"
 .\.venv\Scripts\python.exe -m pytest -q
 ```
@@ -34,18 +29,9 @@ Windows PowerShell
 Linux
 
 ```sh
+sh start.sh --setup-only
+.venv/bin/python -m pip check
 .venv/bin/python scripts/smoke.py
-.venv/bin/python scripts/check_scale.py --count 20000
 .venv/bin/python -m pip install 'pytest>=8' 'httpx==0.28.1'
 .venv/bin/python -m pytest -q
 ```
-
-## 网页示例
-
-主题聚类显示关键词、成员数和组内检索入口。
-
-![9 篇测试论文的分组和已选分组的成员](docs/clusters.png)
-
-文件修改时间视图展开所选月份，点击论文题名可看详情。
-
-![论文时间线按月份展开](docs/timeline.png)

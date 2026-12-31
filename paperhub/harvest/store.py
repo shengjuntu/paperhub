@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from litreview_runtime.db import utc_now
+from paperhub.vault import catalog
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -78,9 +79,11 @@ def init(db):
         from paperhub.inbox import init as init_inbox
 
         init_inbox(c)
+    catalog.init(db)
 
 
 def enqueue(c, params):
+    params = catalog.register(c, params)
     body = json.dumps(params, sort_keys=True, ensure_ascii=False)
     row = c.execute(
         """SELECT j.id FROM jobs j JOIN harvest_runs h ON h.id=j.id
@@ -94,6 +97,7 @@ def enqueue(c, params):
         ("collect_" + params["source"], body, utc_now()),
     ).lastrowid
     c.execute("INSERT INTO harvest_runs(id) VALUES(?)", (jid,))
+    c.execute("INSERT INTO vault_runs(job,source) VALUES(?,?)", (jid, params.get("source_id")))
     return jid
 
 
@@ -108,10 +112,21 @@ def tick(db, now=None):
     now = int(time.time()) if now is None else now
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
+        catalog.tick(c, now, enqueue)
         for s in c.execute(
             "SELECT * FROM harvest_schedules WHERE enabled=1 AND next_due<=?", (now,)
         ).fetchall():
             p = json.loads(s["params"])
+            if p["source"] == "local":
+                p = catalog.register(c, p)
+                if not c.execute(
+                    "SELECT enabled FROM vault_sources WHERE id=?", (p["source_id"],)
+                ).fetchone()[0]:
+                    c.execute(
+                        "UPDATE harvest_schedules SET next_due=? WHERE id=?",
+                        (now + s["hours"] * 3600, s["id"]),
+                    )
+                    continue
             if p["source"] == "arxiv":
                 yesterday = datetime.fromtimestamp(now, timezone.utc).date() - timedelta(days=1)
                 first = date.fromisoformat(p["first"])

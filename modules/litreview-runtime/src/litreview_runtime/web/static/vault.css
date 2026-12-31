@@ -1,0 +1,35 @@
+.vStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.vStats .stat{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.vCard{margin-bottom:18px}.vCard h3,#vEdit h2{margin:0}
+.vSource{display:grid;grid-template-columns:minmax(180px,1.7fr) minmax(114px,.8fr) minmax(145px,1fr) auto;align-items:center;gap:16px;padding:15px 0;border-bottom:1px solid var(--line)}
+.vSource:first-child{border-top:1px solid var(--line);margin-top:12px}
+.vSource .meta,.vFile .meta{font-size:12px;margin:4px 0 0;color:var(--muted)}
+.vSoft{font-size:12px;color:var(--muted)}
+.vName,.vCrumb{padding:0;border:0!important;background:none!important;color:var(--accent);text-align:left;overflow-wrap:anywhere}
+.vName{font-size:15px}.vName:hover,.vCrumb:hover{text-decoration:underline}
+.vFolderIcon{display:inline-block;vertical-align:-3px;margin-right:8px;color:#80d7c9;flex:none}
+.vFoot,.vFileHead{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.vFoot{font-size:12px;color:var(--muted);margin-top:15px}.vFoot a{white-space:nowrap}
+.vNote,#vStatus:not([hidden]){background:#192f3c;color:#cee1ee;border-radius:8px;padding:12px;margin-top:12px}
+#vCrumbs{margin:18px 0 12px;font-size:13px;color:var(--muted)}
+#vFolders{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(205px,100%),1fr));gap:9px;max-height:295px;overflow:auto}
+#vFolders button{display:flex;align-items:center;background:#182b3c;border:1px solid #2c4255;color:var(--text);text-align:left;padding:12px}
+#vFolders button:hover{border-color:var(--accent)}#vFolders span{flex:1;overflow-wrap:anywhere}
+.vFile{padding:14px 0;border-bottom:1px solid var(--line)}.vFile:last-child{border-bottom:none}
+.vFileHead a{font-weight:600}.vFileHead>a{max-width:100%;overflow-wrap:anywhere}
+.vTag{padding:3px 7px;font-size:12px;color:#99e8d6;border-radius:5px;background:#163b38}
+.vFile details{margin-top:8px;font-size:13px;color:var(--muted)}
+.vFile details[open]{background:#111c29;border-radius:8px;padding:12px}
+.vData{display:grid;grid-template-columns:116px 1fr;gap:6px 12px;margin-bottom:0}
+.vData dd{min-width:0;margin:0;color:#d9e7f5;overflow-wrap:anywhere}
+.vBlank{color:var(--muted);text-align:center;padding:26px 8px}
+#vEdit{width:min(565px,94vw);max-height:92vh;background:var(--panel);color:var(--text);border-radius:15px;border:1px solid #34475a;box-shadow:0 24px 80px #0007;padding:22px}
+#vEdit::backdrop{background:#050b13bc}
+#vEdit label:not(.check){display:grid;gap:7px;font-size:13px;margin-top:15px}
+#vEdit input:not([type=checkbox]),#vEdit select{width:100%;min-width:0;box-sizing:border-box}
+#vEdit .hint{margin:6px 0}#vEdit details{padding:13px 0;margin-top:18px;border-top:1px solid var(--line);color:#bccedf;font-size:13px}
+.vSplit{display:grid;grid-template-columns:1fr 1fr;gap:16px}.vChecks{display:grid;gap:7px;margin-top:22px;font-size:13px}.vEnd{justify-content:flex-end;margin-top:12px}
+@media(max-width:1120px){.vSource{grid-template-columns:1fr 1fr}.vStats{grid-template-columns:1fr 1fr}}
+@media(max-width:540px){.vSource,.vSplit{grid-template-columns:1fr;gap:7px}.vChecks{margin-top:8px}.vStats .stat{display:grid}.vData{grid-template-columns:92px minmax(0,1fr)}}
+
+.vChecks input[type=checkbox],#vVersions{flex:none;margin:0 3px 0 0}

@@ -1,4 +1,4 @@
-# PaperHub 0.7 · 本机工作区
+# PaperHub 0.8 · 本机工作区
 storage:
   db_path: data/litreview.sqlite3
   report_dir: data/reports

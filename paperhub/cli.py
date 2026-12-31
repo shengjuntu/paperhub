@@ -41,6 +41,10 @@ def cmd_workspace(args):
             snapshot = Path(tmp) / "snapshot.sqlite3"
             with closing(sqlite3.connect(snapshot)) as dest:
                 source.backup(dest)
+                dest.row_factory = sqlite3.Row
+                from .vault.files import snapshot as copy_vault
+
+                copy_vault(dest, Path(source_path).resolve().parent, root)
                 if dest.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='train_tasks'"
                 ).fetchone():
@@ -69,8 +73,9 @@ def cmd_workspace(args):
             yaml.safe_dump(
                 {
                     "storage": {
-                        "db_path": str(root / "litreview.sqlite3"),
-                        "report_dir": str(root / "reports"),
+                        "workspace_relative": True,
+                        "db_path": "litreview.sqlite3",
+                        "report_dir": "reports",
                     },
                     "paperhub": {},
                 },

@@ -7,6 +7,7 @@ const harvest = (() => {
     superseded:'已由更新批次接管',unchanged:'无变化',out_of_scope:'范围外'};
   const name = x => status[x] || x || '';
   function scope(p) {
+    if (p.source==='adopt') return '补托管已有 PDF';
     if (p.source==='arxiv') return 'arXiv · '+p.category+' · '+p.first+' 至 '+p.last;
     if (p.source==='conference') return p.venue.toUpperCase()+' '+p.year;
     if (p.source==='inbox_pdf') return '补缺 PDF · Interspeech '+p.year+' '+(p.session||'');

@@ -106,11 +106,11 @@
     const text=ready?'索引 #'+a.job+' · '+a.docs+' 篇 · '+(a.fulltext??'—')+' 篇含解析正文 · '+a.clusters+' 个分组':
       ({empty:'还没有论文，请先扫描目录或采集论文。',missing:'当前索引文件无法访问，请重新构建。',unbuilt:'论文已入库，尚未建立索引。'})[d.state];
     const stale=ready&&(a.docs!==d.papers || d.pending);
-    const next=!d.papers?'conf':working?'index':!ready||stale?'index':'fulltext';
+    const next=!d.papers?'vault':working?'index':!ready||stale?'index':'fulltext';
     $('homeLead').textContent=d.papers?working?'正在更新工作区索引':stale?'有新论文或待解析文件':ready?'工作区已就绪':'建立全文索引和主题聚类':'从本地论文目录开始';
     $('homeHint').textContent=d.papers?text+(d.pending?' · 待解析 '+d.pending+' 个文件':''):'添加 PDF、Markdown 或文本文件，也可以采集会议论文和 arXiv 题录。';
     $('homeAction').dataset.open=next;
-    $('homeAction').textContent=({conf:'扫描目录',index:working?'查看进度':'管理索引',fulltext:'全文检索'})[next];
+    $('homeAction').textContent=({vault:'添加下载目录',conf:'扫描目录',index:working?'查看进度':'管理索引',fulltext:'全文检索'})[next];
     $('idxSummary').textContent=text+' · 当前库 '+d.papers+' 篇 · 待解析 '+d.pending+' 个文件';
     for(const id of ['ftNotice','clusterNotice'])$(id).innerHTML=esc(text)+(stale?' · 建议更新索引':'')+(ready?'':' '+action(d.papers?'索引管理':'去采集',d.papers?'index':'conf'));
     $('buildIdx').disabled=!d.papers||working;

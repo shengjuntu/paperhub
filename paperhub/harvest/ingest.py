@@ -1,6 +1,8 @@
 """Apply one discovered record, preserving existing paper identities and richer metadata."""
 
 import hashlib
+from datetime import datetime, timezone
+from paperhub.vault import files, evidence
 import json
 import re
 from pathlib import Path
@@ -156,6 +158,7 @@ def persist_meta(db, job, p, key, raw):
         )
         if owner == "confgrab:interspeech":
             from paperhub.inbox import record
+
             record(c, key, pid, raw)
     return pid, paper, action
 
@@ -163,21 +166,33 @@ def persist_meta(db, job, p, key, raw):
 def process(db, job, p, row):
     raw = json.loads(row["payload"])
     key = row["key"]
+    if p["source"] == "adopt":
+        return files.adopt(db, job, row)
     if p["source"] == "inbox_pdf":
         from paperhub.inbox import ready_file
+
         pid = row["paper_id"]
         with db.connect() as c:
-            if ready_file(c,pid):
+            if ready_file(c, pid):
                 return pid, "unchanged", "ready"
-            latest = c.execute("SELECT pdf_url FROM inbox_conference WHERE key=? AND year=? AND paper=?",(key,p["year"],pid)).fetchone()
+            latest = c.execute(
+                "SELECT pdf_url FROM inbox_conference WHERE key=? AND year=? AND paper=?",
+                (key, p["year"], pid),
+            ).fetchone()
         if not latest or not latest[0]:
             raise ValueError("会议题录已变更，找不到 PDF 链接")
         from .pdf import archive_url
-        url = archive_url(latest[0],p["year"],".pdf")
+
+        url = archive_url(latest[0], p["year"], ".pdf")
         version = fingerprint([url, db.get_paper_by_id(pid)["version"] or ""])
-        return download_pdf(db, pid, "confgrab:interspeech", key, version, url, "conference", check_pdf=True)
+        return download_pdf(
+            db, pid, "confgrab:interspeech", key, version, url, "conference", check_pdf=True, job=job
+        )
     if p["source"] == "local":
         path = Path(raw["path"])
+        if path.suffix.lower() == ".pdf":
+            pid, _, action = files.record(db, path, p, job)
+            return pid, action, "local"
         st = path.stat()
         digest = fingerprint([st.st_mtime_ns, st.st_size, p["hash_files"]])
         with db.connect() as c:
@@ -224,7 +239,9 @@ def process(db, job, p, row):
                    WHERE r.origin=? AND r.key=? AND r.file_version=?""",
             (origin(p), key, version),
         ).fetchone()
-    if f and Path(f["path"]).is_file() and Path(f["path"]).stat().st_size == f["size_bytes"]:
+    if f:
+        cached = Path(db.disk_path(f["path"], f["managed_rel"]))
+    if f and cached.is_file() and cached.stat().st_size == f["size_bytes"]:
         return pid, None, "ready"
     if not p["download_pdf"]:
         return pid, None, "not_requested"
@@ -232,32 +249,33 @@ def process(db, job, p, row):
         return pid, None, "no_url"
     if urlsplit(paper.pdf_url).scheme not in ("http", "https"):
         raise ValueError("不支持的全文链接")
-    return download_pdf(db,pid,origin(p),key,version,paper.pdf_url,p["source"])
+    return download_pdf(db, pid, origin(p), key, version, paper.pdf_url, p["source"], job=job)
 
 
-def download_pdf(db, pid, owner, key, version, url, source, check_pdf=False):
-    location = db.path.resolve().parent / "downloads" / source / fingerprint([owner, key, version])
+def download_pdf(db, pid, owner, key, version, url, source, check_pdf=False, job=None):
+    location = db.path.resolve().parent / "raw" / "staging" / source / fingerprint([owner, key, version])
     target = location / "paper.pdf"
+    started = evidence.iso(datetime.now(timezone.utc))
     client = FetchClient()
     try:
         dl = download_with_resume(client, url, str(target))
+        completed = evidence.iso(datetime.now(timezone.utc))
     finally:
         client.session.close()
     if check_pdf:
         from .pdf import valid_pdf
+
         if not valid_pdf(dl.path, dl.nbytes):
             raise ValueError("PDF 内容不完整，请重试")
-    with db.connect() as c:
-        c.execute("BEGIN IMMEDIATE")
-        c.execute(
-            """INSERT INTO paper_files(path,paper_id,sha256,size_bytes,file_type,discovered_at,parse_status)
-                     VALUES(?,?,?,?,'pdf',?,'pending') ON CONFLICT(path) DO UPDATE SET
-                     paper_id=excluded.paper_id,sha256=excluded.sha256,size_bytes=excluded.size_bytes""",
-            (dl.path, pid, dl.sha256, dl.nbytes, utc_now()),
-        )
-        c.execute(
-            """UPDATE harvest_refs SET file_id=(SELECT id FROM paper_files WHERE path=?),file_version=?
-                   WHERE origin=? AND key=?""",
-            (dl.path, version, owner, key),
-        )
+    remote = dict(
+        sha=dl.sha256,
+        key=key,
+        owner=owner,
+        version=version,
+        url=evidence.clean_url(url),
+        download_started_at=started,
+        downloaded_at=completed,
+    )
+    files.record(db, Path(dl.path), dict(source=source), job, pid=pid, remote=remote)
+    Path(dl.path).unlink(missing_ok=True)
     return pid, None, "ready"

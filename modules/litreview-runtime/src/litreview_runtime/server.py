@@ -522,7 +522,7 @@ def create_app(config_path: str | None = None, db_path: str | None = None):
         file = db.get_file(file_id)
         if not file or file["file_type"] != "pdf":
             raise HTTPException(404, "未登记此 PDF")
-        path = Path(file["path"])
+        path = Path(file["disk_path"])
         if path.suffix.lower() != ".pdf" or not path.is_file():
             raise HTTPException(404, "原 PDF 已移动或不可读，请检查原文件位置或重新扫描目录")
         with path.open("rb") as stream:
@@ -622,7 +622,10 @@ def create_app(config_path: str | None = None, db_path: str | None = None):
     def api_scan(req: ScanRequest = Body(...)) -> dict[str, Any]:
         job_id = db.create_job("scan_local", req.model_dump(), status="running")
         try:
-            result = scan_local(db, Path(req.root), recursive=req.recursive, hash_files=req.hash_files, limit=req.limit)
+            if getattr(app.state,"scan_managed",None):
+                result=app.state.scan_managed(req,job_id)
+            else:
+                result = scan_local(db, Path(req.root), recursive=req.recursive, hash_files=req.hash_files, limit=req.limit)
             db.update_job(job_id, status="success", progress=1.0, result=result)
             return {"job_id": job_id, **result}
         except Exception as exc:
@@ -639,7 +642,7 @@ def create_app(config_path: str | None = None, db_path: str | None = None):
             result = parse_file_to_store(
                 db,
                 file_id=req.file_id,
-                path=Path(str(f["path"])),
+                path=Path(str(f["disk_path"])),
                 paper_id=f["paper_id"],
                 backend_name=req.backend,
                 allow_cloud=req.allow_cloud,

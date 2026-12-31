@@ -75,6 +75,15 @@ def pdf_dir(db):
     return db.path.parent / (db.path.name + ".review-files") / "pdf"
 
 
+def archived_pdf(db,sha):
+    import re
+    from paperhub.vault.files import relative
+    if not re.fullmatch(r"[0-9a-f]{64}",str(sha)):
+        raise store.Missing("此引文没有 PDF 副本")
+    blob=db.path.resolve().parent/relative(sha)
+    return blob if blob.is_file() else pdf_dir(db)/(sha+".pdf")
+
+
 def copy_referenced_pdfs(snapshot, source_db, target_db):
     """Copy only immutable PDFs referenced by this SQLite backup before publishing the new DB."""
     import re
@@ -93,6 +102,9 @@ def copy_referenced_pdfs(snapshot, source_db, target_db):
     for (sha,) in rows:
         if not re.fullmatch(r"[a-f0-9]{64}", sha):
             raise ValueError("证据 PDF 校验码无效")
+        if snapshot.execute("SELECT 1 FROM vault_blobs WHERE sha=?",(sha,)).fetchone():
+            # The managed original has already been copied and verified by the snapshot operation.
+            continue
         target_dir.mkdir(parents=True, exist_ok=True)
         dest = target_dir / (sha + ".pdf")
         if dest.exists():
@@ -121,12 +133,17 @@ def archive_pdf(db, src, page_text):
         return None
     with db.connect() as c:
         row = store.one(
-            c, "SELECT path FROM paper_files WHERE id=?", (file_id,), "文件记录不存在"
+            c, "SELECT disk_path(path,managed_rel),managed_rel FROM paper_files WHERE id=?", (file_id,), "文件记录不存在"
         )
     source = Path(row[0])
     if not source.is_file():
         sha = src.get("sha256")
         return sha if sha and (pdf_dir(db) / (sha + ".pdf")).is_file() else None
+    if row[1] and src.get("sha256"):
+        from litreview_runtime.local_scan import sha256_file
+        if sha256_file(source)!=src["sha256"]:
+            raise store.Conflict("托管文件与引文内容不一致，请重新核对原件")
+        return src["sha256"]
     dest = pdf_dir(db)
     dest.mkdir(parents=True, exist_ok=True)
     tmp = None

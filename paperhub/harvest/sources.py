@@ -105,11 +105,27 @@ def discover(p, info, previous=None):
         def fail(exc):
             raise exc
 
+        folders = info.setdefault("directories", [])
+        excluded = {os.path.normcase(s) for s in p.get("excluded", [])}
         for directory, dirs, files in os.walk(root, onerror=fail):
+            dirs[:] = [
+                d
+                for d in dirs
+                if os.path.normcase((Path(directory) / d).relative_to(root).as_posix()) not in excluded
+                and not (Path(directory) / d).is_symlink()
+                and not getattr((Path(directory) / d), "is_junction", lambda: False)()
+                and (Path(directory) / d).resolve().is_relative_to(root)
+            ]
+            rel = Path(directory).relative_to(root).as_posix()
+            folders.append("" if rel == "." else rel)
             if not p["recursive"]:
                 dirs.clear()
             for name in files:
                 path = Path(directory) / name
+                if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
+                    continue
+                if p.get("pdf_only") and path.suffix.lower() != ".pdf":
+                    continue
                 if path.suffix.lower() in SUPPORTED:
                     yield str(path), name, {"path": str(path)}
     elif source == "conference":

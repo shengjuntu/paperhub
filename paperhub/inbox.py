@@ -56,12 +56,12 @@ def record(c, key, pid, raw):
 
 
 READY = """(SELECT f.id FROM paper_files f WHERE f.paper_id=p.id AND f.file_type='pdf'
-            AND pdf_ready(f.path,f.size_bytes) ORDER BY f.id LIMIT 1)"""
+            AND pdf_ready(disk_path(f.path,f.managed_rel),f.size_bytes) ORDER BY f.id LIMIT 1)"""
 
 
 def ready_file(c, pid):
     for row in c.execute(
-        "SELECT id,path,size_bytes FROM paper_files WHERE paper_id=? AND file_type='pdf' ORDER BY id",
+        "SELECT id,disk_path(path,managed_rel) path,size_bytes FROM paper_files WHERE paper_id=? AND file_type='pdf' ORDER BY id",
         (pid,),
     ):
         if valid_pdf(row["path"], row["size_bytes"]):

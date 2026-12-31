@@ -19,9 +19,19 @@ class LitReviewDB:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
+    def disk_path(self,original,relative):
+        if not relative:
+            return original
+        from pathlib import PurePosixPath
+        import re
+        if not re.fullmatch(r"raw/pdf/[0-9a-f]{2}/[0-9a-f]{2}/[0-9a-f]{64}\.pdf",relative):
+            raise ValueError("无效的托管路径")
+        return str(self.path.resolve().parent.joinpath(*PurePosixPath(relative).parts))
+
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
-        con = sqlite3.connect(self.path)
+        con = sqlite3.connect(self.path,timeout=30)
+        con.create_function("disk_path",2,self.disk_path)
         con.row_factory = sqlite3.Row
         try:
             con.execute("PRAGMA journal_mode=WAL")
@@ -185,6 +195,8 @@ class LitReviewDB:
             self._ensure_column(con, "llm_triage_runs", "skipped_count", "INTEGER DEFAULT 0")
             self._ensure_column(con, "llm_triage_runs", "cache_hit_count", "INTEGER DEFAULT 0")
             self._init_v030(con)
+            self._ensure_column(con,"paper_files","managed_rel","TEXT")
+            con.execute("CREATE INDEX IF NOT EXISTS idx_managed_pdf ON paper_files(managed_rel)")
             self._ensure_column(con, "paper_parse_runs", "diagnostics_json", "TEXT")
 
     def _init_v030(self, con: sqlite3.Connection) -> None:
@@ -1094,7 +1106,7 @@ class LitReviewDB:
         params.append(limit)
         with self.connect() as con:
             return list(con.execute(f"""
-                SELECT f.*, p.title AS paper_title, p.source, p.source_id
+                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id
                 FROM paper_files f LEFT JOIN papers p ON p.id = f.paper_id
                 {where}
                 ORDER BY f.discovered_at DESC LIMIT ?
@@ -1103,7 +1115,7 @@ class LitReviewDB:
     def get_file(self, file_id: int) -> sqlite3.Row | None:
         with self.connect() as con:
             return con.execute("""
-                SELECT f.*, p.title AS paper_title, p.source, p.source_id
+                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id
                 FROM paper_files f LEFT JOIN papers p ON p.id = f.paper_id
                 WHERE f.id=?
             """, (file_id,)).fetchone()

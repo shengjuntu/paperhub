@@ -324,7 +324,7 @@ async function loadRadar() {
 
 async function loadJobs(target='jobs', limit=50) {
   const jobs = await getJSON(`/v1/jobs?limit=${limit}`);
-  const names={search_build:'构建全文索引与聚类',collect_local:'扫描论文目录',collect_arxiv:'采集 arXiv',collect_zotero:'同步收藏夹',collect_conference:'采集会议论文',radar_rank:'论文雷达排序'};
+  const names={search_build:'构建全文索引与聚类',collect_local:'扫描论文目录',collect_adopt:'补托管已有 PDF',collect_arxiv:'采集 arXiv',collect_zotero:'同步收藏夹',collect_conference:'采集会议论文',radar_rank:'论文雷达排序'};
   const states={success:'已完成',running:'进行中',pending:'等待中',partial:'部分完成',failed:'失败'};
   const html=(jobs.items||[]).map(j=>{
     const r=j.result||{};

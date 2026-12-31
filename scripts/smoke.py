@@ -57,11 +57,18 @@ def run(root):
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.3)
-        assert b"0.7.0" in html
+        assert b"0.8.0" in html
         assert not api("/v1/hub/clusters")["clusters"] and not api("/v1/hub/timeline")["total"]
-        job = api("/v1/harvest/jobs", {"source": "local", "root": str(directory), "prepare_index": True})[
-            "job_id"
-        ]
+        second = root / "归档"
+        second.mkdir()
+        original = pdf.read_bytes()
+        other = second / "duplicate.pdf"
+        other.write_bytes(original)
+        for d in (directory, second):
+            api("/v1/vault/sources", {"root": str(d), "auto_index": d == second})
+        jobs = api("/v1/vault/scan", {})["jobs"]
+        assert len(jobs) == 2
+        job = jobs[-1]
         deadline = time.monotonic() + 100
         while True:
             state = api("/v1/discovery/index-state")
@@ -70,12 +77,18 @@ def run(root):
             if (state.get("latest") or {}).get("status") == "failed" or time.monotonic() > deadline:
                 raise RuntimeError((state, api(f"/v1/harvest/jobs/{job}")))
             time.sleep(0.6)
+        metrics = api("/v1/vault/sources")["stats"]
+        assert metrics["locations"] == 2 and metrics["documents"] == 1
+        pdf.unlink()
+        other.unlink()
         hit = api("/v1/discovery/search?q=acoustic")["results"][0]
-        assert request(f"/v1/files/{hit['file_id']}/pdf") == pdf.read_bytes()
+        assert request(f"/v1/files/{hit['file_id']}/pdf") == original
         group = api("/v1/discovery/clusters")["clusters"][0]["id"]
         assert api(f"/v1/discovery/clusters/{group}/members")["members"][0]["paper_id"] == hit["paper_id"]
         assert api("/v1/hub/timeline?basis=modified")["total"] == 1
-        print("OK - workspace, local scan, PDF, full text, clusters, members, timeline")
+        print(
+            "OK - multiple sources, deduplication, managed PDF without originals, full text, clusters, members, timeline"
+        )
     finally:
         if proc.poll() is None:
             proc.terminate()

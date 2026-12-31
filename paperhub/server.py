@@ -35,6 +35,9 @@ def create_app(config_path: str | None = None, db_path_arg: str | None = None) -
     app.state.paperhub_harvest = True
     app.state.has_liteparse = find_spec("liteparse") is not None
     harvest(app, db)
+    from .vault.api import mount as vault
+
+    vault(app, db)
     discovery(app, db, cfg)
     reviews(app, db, cfg)
     training(app, db, cfg)

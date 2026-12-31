@@ -1,0 +1,49 @@
+<section id="tab-vault" class="tab">
+  <div class="section-head">
+    <div><h2>来源与托管</h2><p>按原来的文件夹浏览论文。相同内容只保存一份 PDF，每个原始位置都有记录。</p></div>
+    <div class="row"><button class="ghost" id="vAll">扫描全部</button><button id="vNew">＋ 添加目录</button></div>
+  </div>
+  <div id="vStats" class="vStats"></div>
+  <section class="card vCard">
+    <div class="row between wrap"><h3>来源目录</h3><button class="small ghost" data-open="jobs">查看任务</button></div>
+    <div id="vSources"></div>
+    <div class="vFoot"><span id="vStorage"></span><a href="/v1/vault/manifest" download>导出来源清单</a></div>
+    <div id="vPending" class="vNote" hidden></div>
+    <div id="vStatus" role="status" hidden></div>
+  </section>
+  <section class="card vCard">
+    <div class="row wrap between"><h3>原始目录</h3><div class="row wrap">
+      <label class="check"><input id="vVersions" type="checkbox">包括历史版本</label>
+      <input id="vQuery" type="search" aria-label="查找托管记录" placeholder="按文件名、路径或题名查找">
+      <button class="ghost small" id="vSearch">查找</button></div>
+    </div>
+    <div id="vCrumbs" class="row wrap" aria-label="当前位置"></div>
+    <div id="vFolders"></div>
+    <div id="vFiles"></div>
+    <div class="row pager" id="vPager"></div>
+  </section>
+  <dialog id="vEdit">
+    <form id="vForm">
+      <div class="row between"><h2 id="vHeading">添加目录</h2><button class="ghost small" type="button" id="vClose" aria-label="关闭">✕</button></div>
+      <label>目录路径<input id="vPath" required placeholder="D:\Download 或 /home/user/Downloads"></label>
+      <p class="hint">填写运行 PaperHub 的电脑上的绝对路径。只复制 PDF，不移动原件。</p>
+      <div class="vSplit">
+        <label>显示名称<input id="vName" placeholder="例如 日常下载" maxlength="140"></label>
+        <label>来源设备<input id="vDevice" maxlength="140"></label>
+      </div>
+      <div class="vSplit">
+        <label>扫描频率<select id="vEvery"><option value="0">仅手动</option><option value="5">每 5 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="1440">每天</option></select></label>
+        <div class="vChecks"><label class="check"><input type="checkbox" id="vDeep" checked>包含子目录</label><label class="check"><input type="checkbox" id="vIndex" checked>扫描后提取正文并更新索引</label></div>
+      </div>
+      <details id="vSkipBox"><summary>可选 · 排除子目录</summary>
+        <label>每行一个相对路径<textarea id="vSkip" rows="3" placeholder="临时文件&#10;ASR/备份"></textarea></label>
+      </details>
+      <details id="vAdvanced"><summary>可选 · 补充浏览器下载时间</summary>
+        <label>下载历史数据库副本路径<input id="vHistory" placeholder="Chrome / Edge 的 History 或 Firefox 的 places.sqlite"></label>
+        <p class="hint">可留空。仅在指定后读取本目录的下载记录。使用关闭浏览器后复制的数据库，副本放在来源目录之外。路径和大小相符只作候选，摘要匹配才确认时间。</p>
+      </details>
+      <p id="vFormError" class="error" role="alert" hidden></p>
+      <div class="row wrap vEnd"><button class="ghost" value="save">仅保存</button><button value="scan" id="vSaveScan">保存并扫描</button></div>
+    </form>
+  </dialog>
+</section>

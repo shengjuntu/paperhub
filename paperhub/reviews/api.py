@@ -248,7 +248,7 @@ def mount(app, db, cfg):
     @app.get(ver + "/evidence/{eid}/pdf")
     def pdf(tid: int, num: int, eid: int):
         sha = record(tid, num, eid)["pdf_sha256"]
-        file = evidence.pdf_dir(db) / (str(sha) + ".pdf")
+        file = evidence.archived_pdf(db,sha)
         if not sha or not file.is_file():
             raise store.Missing("此引文仅有冻结原文或 PDF 副本不可用")
         return FileResponse(file, media_type="application/pdf")

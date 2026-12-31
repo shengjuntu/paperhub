@@ -12,6 +12,7 @@ from contextlib import contextmanager
 from litreview_runtime.db import LitReviewDB, utc_now
 
 from . import ingest, sources, store
+from paperhub.vault import catalog, evidence
 
 
 @contextmanager
@@ -70,6 +71,15 @@ def stage(db, jid, p):
                 )
             pending.clear()
 
+    if p["source"] == "adopt":
+        with db.connect() as c:
+            c.execute(
+                """INSERT INTO harvest_items(job,key,title,payload) SELECT ?,CAST(id AS TEXT),path,'{}'
+                  FROM paper_files WHERE file_type='pdf' AND managed_rel IS NULL""",
+                (jid,),
+            )
+            c.execute("UPDATE harvest_runs SET enumerated=1 WHERE id=?", (jid,))
+        return
     try:
         for key, title, raw in sources.discover(p, info, previous):
             pending.append(
@@ -86,6 +96,9 @@ def stage(db, jid, p):
     finally:
         flush()
     with db.connect() as c:
+        if p.get("source_id"):
+            for directory in info.get("directories", ()):
+                catalog.ensure_dir(c, p["source_id"], directory)
         count = c.execute("SELECT count(*) FROM harvest_items WHERE job=?", (jid,)).fetchone()[0]
         if p["source"] == "arxiv" and count != info["total"]:
             raise ValueError("arXiv 去重条数与来源总数不一致，请重试或缩小日期范围")
@@ -98,6 +111,7 @@ def stage(db, jid, p):
 
 
 def finish(db, jid, p):
+    catalog.manifest(db, jid)
     prepare = p["source"] == "local" and p.get("prepare_index", False)
     if prepare:
         from paperhub.discovery import store as discovery
@@ -170,6 +184,13 @@ def run_one(db):
     try:
         if "mirror_root" in p:
             raise ValueError("请通过论文采集重新扫描目录")
+        if p["source"] == "local":
+            p["root"] = catalog.validate_root(db, p["root"])
+            if not p.get("source_id"):
+                with db.connect() as c:
+                    p = catalog.register(c, p)
+                    c.execute("INSERT OR REPLACE INTO vault_runs VALUES(?,?)", (jid, p["source_id"]))
+            p["_history"] = evidence.browser_records(p.get("history"), p["root"])
         if not row["enumerated"]:
             stage(db, jid, p)
         while True:

@@ -54,7 +54,7 @@ def workspace_signature(c):
     h = hashlib.sha256()
     for sql in (
         "SELECT id,title,abstract,published_at FROM papers ORDER BY id",
-        "SELECT id,paper_id,path,size_bytes,sha256,mtime,parse_status FROM paper_files ORDER BY id",
+        "SELECT id,paper_id,path,size_bytes,sha256,mtime,parse_status,managed_rel FROM paper_files ORDER BY id",
         "SELECT file_id,max(id) FROM paper_parse_runs WHERE status='success' GROUP BY file_id ORDER BY file_id",
     ):
         for row in c.execute(sql):
@@ -71,7 +71,7 @@ def reusable_edition(c, batch):
         return None
     # A previous metadata-only build must never suppress a requested text extraction.
     if c.execute(
-        """SELECT 1 FROM harvest_items h JOIN paper_files f ON f.path=h.key
+        """SELECT 1 FROM harvest_items h JOIN paper_files f ON (h.vault_file=f.id OR (h.vault_file IS NULL AND f.path=h.key))
         WHERE h.job=? AND h.state='done' AND f.file_type IN ('pdf','txt','md')
         AND coalesce(f.parse_status,'pending')='pending' LIMIT 1""",
         (batch,),
@@ -141,13 +141,14 @@ def progress(db, jid, percent, **details):
 def parse_pending(db, jid, batch=None):
     from litreview_runtime.parse_pipeline import parse_file_to_store
 
-    sql = """SELECT f.id,f.path,f.paper_id FROM paper_files f
+    sql = """SELECT f.id,disk_path(f.path,f.managed_rel) path,f.paper_id FROM paper_files f
         WHERE f.paper_id IS NOT NULL AND f.file_type IN ('pdf','txt','md')
         AND (f.parse_status IS NULL OR f.parse_status='pending')"""
     args = ()
     if batch:
-        sql += " AND EXISTS (SELECT 1 FROM harvest_items h WHERE h.job=? AND h.key=f.path AND h.state='done')"
-        args = (batch,)
+        sql += """ AND (EXISTS (SELECT 1 FROM harvest_items h WHERE h.job=? AND h.vault_file=f.id AND h.state='done')
+               OR EXISTS (SELECT 1 FROM harvest_items h WHERE h.job=? AND h.vault_file IS NULL AND h.key=f.path AND h.state='done'))"""
+        args = (batch, batch)
     with db.connect() as c:
         files = c.execute(sql + " ORDER BY f.id", args).fetchall()
     parsed = failed = empty = 0

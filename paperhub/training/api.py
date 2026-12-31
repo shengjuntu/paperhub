@@ -192,12 +192,12 @@ def mount(app, db, cfg):
 
     @app.get(root + "/chunks/{cid}/pdf")
     def source_pdf(cid: int):
-        from paperhub.reviews.evidence import pdf_dir
+        from paperhub.reviews.evidence import archived_pdf
 
         sha = chunk(cid)["location"].get("archived_pdf")
         if not sha:
             raise Missing("该片段没有可验证的 PDF 副本")
-        path = pdf_dir(db) / (sha + ".pdf")
+        path = archived_pdf(db,sha)
         if not path.is_file():
             raise Missing("归档副本缺失")
         return FileResponse(path, media_type="application/pdf")
