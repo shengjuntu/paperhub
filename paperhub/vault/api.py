@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field, ConfigDict
 
 from litreview_runtime.local_scan import scan_one
 from paperhub.harvest import store, sources
-from . import catalog, files, evidence
+from . import catalog, files, evidence, incremental
 
 
 class Source(BaseModel):
@@ -39,6 +39,8 @@ def mount(app, db):
         counts = dict(
             seen=0, inserted_files=0, updated_files=0, inserted_papers=0, updated_papers=0, skipped=0
         )
+        scan = incremental.Scan(db, p)
+        counts["skipped_pdf"] = 0
         info = {}
         for key, _, raw in sources.discover(p, info):
             if req.limit and counts["seen"] >= req.limit:
@@ -47,6 +49,9 @@ def mount(app, db):
             path = Path(raw["path"])
             try:
                 if path.suffix.lower() == ".pdf":
+                    if scan.hit(path) is not None:
+                        counts["skipped_pdf"] += 1
+                        continue
                     _, fid, action = files.record(db, path, p, job)
                     new = action == "inserted"
                     fresh = action != "unchanged"
@@ -57,6 +62,7 @@ def mount(app, db):
             except (ValueError, OSError):
                 counts["skipped"] += 1
         with db.connect() as c:
+            scan.finish(c)
             for d in info.get("directories", ()):
                 catalog.ensure_dir(c, p["source_id"], d)
         catalog.manifest(db, job)
@@ -108,7 +114,7 @@ def mount(app, db):
         return {"enabled": enabled}
 
     @app.post(prefix + "/scan", status_code=202)
-    def scan(sid: int | None = None):
+    def scan(sid: int | None = None, full: bool = False):
         with db.connect() as c:
             c.execute("BEGIN IMMEDIATE")
             rows = (
@@ -116,7 +122,13 @@ def mount(app, db):
                 if sid is not None
                 else c.execute("SELECT * FROM vault_sources WHERE enabled ORDER BY id").fetchall()
             )
-            ids = [store.enqueue(c, catalog.params(r)) for r in rows if r["enabled"]]
+            ids = []
+            for r in rows:
+                if r["enabled"]:
+                    params = catalog.params(r)
+                    if full:
+                        params["full"] = True
+                    ids.append(store.enqueue(c, params))
             if not ids:
                 raise HTTPException(409, "没有启用的来源目录")
         return {"jobs": ids}
@@ -132,7 +144,11 @@ def mount(app, db):
         with db.connect() as c:
             c.execute("BEGIN")
             rows = c.execute("""SELECT s.*,coalesce(e.n,0) locations,coalesce(e.unique_count,0) documents,
-                 j.status,j.id job,j.error_msg,j.finished_at FROM vault_sources s LEFT JOIN
+                 j.status,j.id job,j.error_msg,j.finished_at,
+                 json_extract(j.result_json,'$.skipped_pdf') skipped_pdf,
+                 json_extract(j.result_json,'$.checked_pdf') checked_pdf,
+                 json_extract(j.result_json,'$.full') full_scan
+                 FROM vault_sources s LEFT JOIN
                  (SELECT source,count(*) n,count(distinct sha) unique_count FROM vault_events WHERE current=1 GROUP BY source) e
                  ON e.source=s.id LEFT JOIN jobs j ON j.id=(SELECT max(job) FROM vault_runs WHERE source=s.id)
                  ORDER BY s.id""").fetchall()

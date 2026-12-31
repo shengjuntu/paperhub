@@ -4,7 +4,7 @@ const harvest = (() => {
   let selected = null, page = 0, runPage = 0, seedPage = 0, polling = false;
   const status = {pending:'待处理',running:'运行中',done:'已处理',success:'完成',partial:'部分成功',failed:'失败',
     missing:'缺 PDF',not_requested:'未请求',ready:'已下载',local:'本地文件',no_url:'来源无链接',inserted:'新增',updated:'更新',
-    superseded:'已由更新批次接管',unchanged:'无变化',out_of_scope:'范围外'};
+    superseded:'已由更新批次接管',unchanged:'无变化',cached:'复用托管文件',out_of_scope:'范围外'};
   const name = x => status[x] || x || '';
   function scope(p) {
     if (p.source==='adopt') return '补托管已有 PDF';
@@ -37,6 +37,7 @@ const harvest = (() => {
     const last=d.finished_at||d.started_at||d.created_at;
     el('hProgress').textContent=[name(d.status),'第 '+d.attempt+' 次','已发现 '+d.found,
       '来源总数 '+(d.upstream_total??'未知'),'已处理 '+d.done,'失败 '+d.failed,
+      d.skipped_pdf?'跳过未变 PDF '+d.skipped_pdf+' 份':'',d.checked_pdf!=null?'核对 PDF '+d.checked_pdf+' 份':'',
       d.unchanged?'收藏夹版本未变':'', d.remote_version!=null?'收藏夹版本 '+d.remote_version:'',
       d.last_key?'最近处理 '+d.last_key:'',last,d.error_msg||''].filter(Boolean).join(' · ');
     el('hRetry').hidden=!['partial','failed'].includes(d.status);

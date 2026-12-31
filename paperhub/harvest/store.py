@@ -165,7 +165,7 @@ def jobs(db, jid=None, limit=50, offset=0):
     with db.connect() as c:
         rows = c.execute(
             """SELECT j.id,j.status,j.created_at,j.started_at,j.finished_at,j.error_msg,j.input_json,
-            h.attempt,h.last_key,h.enumerated,h.upstream_total,h.unchanged,h.remote_version
+            h.attempt,h.last_key,h.enumerated,h.upstream_total,h.unchanged,h.remote_version,h.skipped_pdf,j.result_json
             FROM jobs j JOIN harvest_runs h ON j.id=h.id WHERE (? IS NULL OR j.id=?)
             ORDER BY j.id DESC LIMIT ? OFFSET ?""",
             (jid, jid, limit, offset),
@@ -177,7 +177,15 @@ def jobs(db, jid=None, limit=50, offset=0):
             counts = dict(
                 c.execute("SELECT state,count(*) FROM harvest_items WHERE job=? GROUP BY state", (r["id"],))
             )
-            d.update(found=sum(counts.values()), done=counts.get("done", 0), failed=counts.get("failed", 0))
+            skipped = d["skipped_pdf"]
+            summary = json.loads(d.pop("result_json") or "{}")
+            d.update(
+                found=sum(counts.values()) + skipped,
+                done=counts.get("done", 0) + skipped,
+                failed=counts.get("failed", 0),
+                skipped_pdf=summary.get("skipped_pdf", skipped),
+                checked_pdf=summary.get("checked_pdf"),
+            )
             result.append(d)
         return result
 

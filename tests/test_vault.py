@@ -364,3 +364,119 @@ def test_updated_history_never_downgrades_verified_time(workspace, tmp_path):
     make(f, "Replacement")
     rescan(db, c)
     assert c.get(V + "/browse").json()["items"][0]["downloaded"] is None
+
+
+def test_incremental_skip_counts_queue_and_new_backdated_pdfs(workspace, tmp_path, monkeypatch):
+    db, c = workspace
+    root = tmp_path / "download"
+    paths = [root / f"ASR {n}.pdf" for n in range(4)]
+    for n, path in enumerate(paths):
+        make(path, f"Speech {n}")
+    sid = create(c, root, minutes=5, auto_index=False)
+    rescan(db, c)
+    opened = []
+    original_open = Path.open
+
+    def observe(path, *args, **kwargs):
+        if path.suffix.lower() == ".pdf" and (not args or "r" in args[0]):
+            opened.append(path)
+        return original_open(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", observe)
+    empty = rescan(db, c)[0]
+    done = c.get(f"/v1/harvest/jobs/{empty}").json()
+    assert done["found"] == done["done"] == done["skipped_pdf"] == 4
+    assert not done["items"] and done["checked_pdf"] == 0 and not opened
+    added = root / "nested" / "Older.PDF"
+    make(added, "Old timestamps must not hide new files")
+    os.utime(added, (1000000000, 1000000000))
+    opened.clear()  # Exclude the test fixture reading back the bytes it just wrote.
+    store.tick(db, now=2400000000)
+    assert worker.run_one(db)
+    assert [f for f in opened if f.is_relative_to(root)] == [added]
+    src = c.get(V + "/sources").json()["items"][0]
+    assert src["checked_pdf"] == 1 and src["skipped_pdf"] == 4 and src["locations"] == 5
+    opened.clear()
+    j = c.post(f"{V}/scan?sid={sid}&full=true").json()["jobs"][0]
+    assert worker.run_one(db)
+    results = c.get(f"/v1/harvest/jobs/{j}").json()
+    assert results["checked_pdf"] == 5 and results["skipped_pdf"] == 0
+    assert set(paths + [added]) <= set(opened)
+    assert c.get(V + "/browse?versions=true").json()["total"] == 5
+    opened.clear()
+    assert c.post("/v1/local/scan", json={"root": str(root)}).status_code == 200
+    assert not opened
+
+
+def test_incremental_repairs_missing_blob_and_detects_replacement(workspace, tmp_path):
+    db, c = workspace
+    root = tmp_path / "papers"
+    original = root / "same.pdf"
+    data = make(original)
+    create(c, root, auto_index=False)
+    rescan(db, c)
+    old = c.get(V + "/browse").json()["items"][0]
+    blob = db.path.parent / old["storage_path"]
+    blob.unlink()
+    rescan(db, c)
+    assert blob.read_bytes() == data
+    st = original.stat()
+    new = data.replace(b"Research metadata", b"Replaced metadata")
+    assert data != new and len(data) == len(new)
+    tmp = tmp_path / "another.pdf"
+    tmp.write_bytes(new)
+    os.utime(tmp, ns=(st.st_atime_ns, st.st_mtime_ns))
+    tmp.replace(original)
+    rescan(db, c)
+    current = c.get(V + "/browse").json()["items"][0]
+    assert current["sha"] == hashlib.sha256(new).hexdigest()
+    assert c.get(f"{V}/events/{old['id']}/pdf").content == data
+
+
+def test_upgrade_080_and_deferred_parse_after_skipped_scan(workspace, tmp_path, monkeypatch):
+    db, c = workspace
+    root = tmp_path / "papers"
+    make(root / "file.pdf", "phonetics")
+    sid = create(c, root, auto_index=False)
+    rescan(db, c)
+    with db.connect() as conn:
+        conn.execute("DROP TABLE vault_checks")
+    store.init(db)
+    c.put(f"{V}/sources/{sid}", json={"root": str(root), "auto_index": True})
+
+    def unexpected_read(*args, **kwargs):
+        raise AssertionError("Unchanged PDF should not be opened again during upgrade")
+
+    with monkeypatch.context() as m:
+        m.setattr("paperhub.vault.files.record", unexpected_read)
+        job = rescan(db, c)[0]
+    assert c.get(f"/v1/harvest/jobs/{job}").json()["skipped_pdf"] == 1
+    assert discovery.run_one(db)
+    assert c.get("/v1/discovery/search?q=phonetics").json()["total"] == 1
+    rescan(db, c)
+    assert not discovery.run_one(db)
+    with db.connect() as conn:
+        assert conn.execute("SELECT count(*) FROM vault_checks").fetchone()[0] == 1
+        assert conn.execute("SELECT count(*) FROM paper_parse_runs").fetchone()[0] == 1
+
+
+def test_full_verify_rechecks_even_if_metadata_matches(workspace, tmp_path):
+    from paperhub.vault.incremental import signature
+
+    db, c = workspace
+    root = tmp_path / "downloads"
+    data = make(root / "asr.pdf")
+    sid = create(c, root, auto_index=False)
+    rescan(db, c)
+    old = c.get(V + "/browse").json()["items"][0]
+    blob = db.path.parent / old["storage_path"]
+    blob.write_bytes(b"!" * len(data))
+    # Simulate a volume unable to report a changed modification time or file ID.
+    with db.connect() as conn:
+        conn.execute("UPDATE vault_checks SET managed=?", (signature(blob.stat()),))
+    rescan(db, c)
+    assert blob.read_bytes() != data
+    assert c.post(f"{V}/scan?sid={sid}&full=true").status_code == 202
+    assert worker.run_one(db)
+    assert blob.read_bytes() == data
+    assert c.get(V + "/sources").json()["items"][0]["full_scan"] == 1

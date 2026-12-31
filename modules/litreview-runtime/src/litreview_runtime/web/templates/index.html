@@ -4,15 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PaperHub · 论文库</title>
-  <link rel="stylesheet" href="/static/style.css?v=080" />
-{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=080" />{% endif %}
-  <link rel="stylesheet" href="/static/workspace.css?v=080" />
-  <link rel="stylesheet" href="/static/vault.css?v=080" />
+  <link rel="stylesheet" href="/static/style.css?v=081" />
+{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=081" />{% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v=081" />
+  <link rel="stylesheet" href="/static/vault.css?v=081" />
 </head>
 <body>
   <header class="topbar">
     <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 9 16 3l12 6-12 6z" fill="#68e3c7"/><path d="m4 15 12 6 12-6M4 21l12 6 12-6" stroke="#68e3c7" stroke-width="3" stroke-linejoin="round"/></svg>
-    <h1>PaperHub</h1><span class="version">v0.8.0</span></div>
+    <h1>PaperHub</h1><span class="version">v0.8.1</span></div>
     <div class="row"><button class="ghost" id="refresh">刷新</button><button data-open="conf">＋ 采集论文</button></div>
   </header>
   <main class="layout">
@@ -231,7 +231,7 @@
     </section>
   </main>
   <script>window.hasLiteParse = {{ "true" if request.app.state.has_liteparse else "false" }}; window.INITIAL_PAPER_ID = {{ paper_id | default('null') }};</script>
-  <script src="/static/app.js?v=080"></script><script src="/static/library.js?v=080"></script>
-{% if request.app.state.paperhub_harvest %}<script src="/static/vault.js?v=080"></script><script src="/static/harvest.js?v=080"></script><script src="/static/discovery.js?v=080"></script><script src="/static/reviews.js?v=080"></script><script src="/static/training.js?v=080"></script><script src="/static/inbox.js?v=080"></script>{% endif %}
+  <script src="/static/app.js?v=081"></script><script src="/static/library.js?v=081"></script>
+{% if request.app.state.paperhub_harvest %}<script src="/static/vault.js?v=081"></script><script src="/static/harvest.js?v=081"></script><script src="/static/discovery.js?v=081"></script><script src="/static/reviews.js?v=081"></script><script src="/static/training.js?v=081"></script><script src="/static/inbox.js?v=081"></script>{% endif %}
 </body>
 </html>

@@ -1,11 +1,12 @@
 <section id="tab-vault" class="tab">
   <div class="section-head">
     <div><h2>来源与托管</h2><p>按原来的文件夹浏览论文。相同内容只保存一份 PDF，每个原始位置都有记录。</p></div>
-    <div class="row"><button class="ghost" id="vAll">扫描全部</button><button id="vNew">＋ 添加目录</button></div>
+    <div class="row"><button class="ghost" id="vAll">全部增量扫描</button><button id="vNew">＋ 添加目录</button></div>
   </div>
   <div id="vStats" class="vStats"></div>
   <section class="card vCard">
     <div class="row between wrap"><h3>来源目录</h3><button class="small ghost" data-open="jobs">查看任务</button></div>
+    <p class="hint">日常扫描只读取新增或有变化的 PDF。全量校验会逐份读取原件和托管副本，适合迁移后或怀疑文件损坏时使用。</p>
     <div id="vSources"></div>
     <div class="vFoot"><span id="vStorage"></span><a href="/v1/vault/manifest" download>导出来源清单</a></div>
     <div id="vPending" class="vNote" hidden></div>

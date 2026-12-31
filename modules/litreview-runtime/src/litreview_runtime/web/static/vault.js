@@ -40,8 +40,11 @@
   function reset(id,folder=''){
     sid=id;dir=folder;page=1;$('vQuery').value='';
   }
-  async function launch(id){
-    await postJSON(api+'/scan'+(id?'?sid='+id:''),{});
+  async function launch(id,full=false){
+    const params=new URLSearchParams();
+    if(id)params.set('sid',id);
+    if(full)params.set('full','true');
+    await postJSON(api+'/scan'+(params.size?'?'+params:''),{});
     await refresh();
   }
   $('vSources').onclick=act(async e=>{
@@ -52,6 +55,7 @@
       case 'edit':return editor(s);
       case 'open':reset(s.id);await browse();$('vCrumbs').scrollIntoView({block:'center'});break;
       case 'scan':reset(s.id);await launch(s.id);break;
+      case 'verify':reset(s.id);await launch(s.id,true);break;
       case 'pause':await postJSON(api+'/sources/'+s.id+'/enabled?enabled='+(!s.enabled),{});await refresh();break;
     }
   });
@@ -73,14 +77,15 @@
     $('vAll').disabled=!d.items.some(s=>s.enabled)||d.running.some(r=>r.kind==='collect_local');
     $('vSources').innerHTML=d.items.map(s=>{
       const busy=['pending','running'].includes(s.status);
+      const checked=s.checked_pdf==null||busy?'':`<div class="meta">${s.full_scan?'全量校验':'增量扫描'} · 核对 ${Number(s.checked_pdf)} 份 · 跳过 ${Number(s.skipped_pdf)} 份</div>`;
       return `<div class="vSource">
         <div><button class="vName" data-op="open" data-id="${s.id}">${icon}${esc(s.name)}</button>
           <div class="meta">${esc(s.root)}</div></div>
-        <div>${s.locations} 条记录<div class="meta">${s.documents} 份 PDF · ${esc(s.device)}</div></div>
+        <div>${s.locations} 条记录<div class="meta">${s.documents} 份 PDF · ${esc(s.device)}</div>${checked}</div>
         <div>${!s.enabled?'已暂停':s.minutes?'每 '+s.minutes+' 分钟':'手动扫描'} · ${states[s.status]||'未扫描'}
           <div class="meta">${s.finished_at?esc(stamp(s.finished_at)):s.recursive?'含子目录':'仅本层'}</div>
           ${s.error_msg?'<span class="vSoft">'+esc(s.error_msg)+'</span>':''}</div>
-        <div class="row wrap">${button('扫描','scan',s.id,busy||!s.enabled)}${button('编辑','edit',s.id,busy)}${button(s.enabled?'暂停':'启用','pause',s.id)}</div>
+        <div class="row wrap">${button('增量扫描','scan',s.id,busy||!s.enabled)}${button('全量校验','verify',s.id,busy||!s.enabled)}${button('编辑','edit',s.id,busy)}${button(s.enabled?'暂停':'启用','pause',s.id)}</div>
       </div>`;
     }).join('')||'<div class="vBlank">先添加一个下载目录，之后可继续添加其他磁盘或文件夹。</div>';
     const running=d.running.some(j=>j.kind==='collect_adopt');

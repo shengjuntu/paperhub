@@ -8,11 +8,12 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 
 from litreview_runtime.db import LitReviewDB, utc_now
 
 from . import ingest, sources, store
-from paperhub.vault import catalog, evidence
+from paperhub.vault import catalog, evidence, incremental
 
 
 @contextmanager
@@ -60,6 +61,9 @@ def stage(db, jid, p):
     with db.connect() as c:
         c.execute("DELETE FROM harvest_items WHERE job=?", (jid,))
     pending = []
+    skipped = 0
+    cached = []
+    scan = incremental.Scan(db, p) if p["source"] == "local" else None
 
     def flush():
         if pending:
@@ -82,6 +86,16 @@ def stage(db, jid, p):
         return
     try:
         for key, title, raw in sources.discover(p, info, previous):
+            if scan is not None and key.lower().endswith(".pdf"):
+                hit = scan.hit(Path(key))
+                if hit is not None:
+                    # A later scan can request parsing for a prior metadata-only import.
+                    # Only those pending IDs need to be visible to the index builder.
+                    if p.get("prepare_index") and hit["parse_status"] in (None, "pending"):
+                        cached.append((jid, key, title, hit["paper_id"], hit["file_id"]))
+                    else:
+                        skipped += 1
+                    continue
             pending.append(
                 (
                     jid,
@@ -91,11 +105,20 @@ def stage(db, jid, p):
                     "pending" if p.get("download_pdf") else "not_requested",
                 )
             )
-            if len(pending) >= 25:
+            if len(pending) >= (500 if scan is not None else 25):
                 flush()
     finally:
         flush()
     with db.connect() as c:
+        if scan is not None:
+            scan.finish(c)
+            c.execute("UPDATE harvest_runs SET skipped_pdf=? WHERE id=?", (skipped, jid))
+            if cached:
+                c.executemany(
+                    """INSERT INTO harvest_items(job,key,title,paper_id,vault_file,payload,state,pdf,action)
+                       VALUES(?,?,?,?,?,'{}','done','local','cached')""",
+                    cached,
+                )
         if p.get("source_id"):
             for directory in info.get("directories", ()):
                 catalog.ensure_dir(c, p["source_id"], directory)
@@ -123,8 +146,19 @@ def finish(db, jid, p):
             "SELECT count(*),count(CASE WHEN state='failed' THEN 1 END) FROM harvest_items WHERE job=?",
             (jid,),
         ).fetchone()
+        summary = {}
+        if p["source"] == "local":
+            skipped = c.execute("SELECT skipped_pdf FROM harvest_runs WHERE id=?", (jid,)).fetchone()[0]
+            cached, checked = c.execute(
+                """SELECT count(CASE WHEN action='cached' THEN 1 END),
+                          count(CASE WHEN lower(substr(key,-4))='.pdf' AND action IS NOT 'cached' THEN 1 END)
+                   FROM harvest_items WHERE job=?""",
+                (jid,),
+            ).fetchone()
+            n += skipped
+            summary.update(skipped_pdf=skipped + cached, checked_pdf=checked, full=bool(p.get("full")))
         status = ("partial" if errors < n else "failed") if errors else "success"
-        summary = {"found": n, "failed": errors}
+        summary.update(found=n, failed=errors)
         if prepare and n > errors:
             from paperhub.discovery.index import reusable_edition
 
@@ -140,7 +174,9 @@ def finish(db, jid, p):
                 )
         if status == "success" and p["source"] == "zotero":
             scope = sources.collection_scope(p)
-            run = c.execute("SELECT remote_version,unchanged FROM harvest_runs WHERE id=?", (jid,)).fetchone()
+            run = c.execute(
+                "SELECT remote_version,unchanged FROM harvest_runs WHERE id=?", (jid,)
+            ).fetchone()
             prev = c.execute("SELECT version FROM zotero_collections WHERE scope=?", (scope,)).fetchone()
             if not run["unchanged"] and (not prev or prev[0] <= run["remote_version"]):
                 c.execute("DELETE FROM zotero_seeds WHERE scope=?", (scope,))
@@ -178,7 +214,8 @@ def run_one(db):
             return False
         jid = row["id"]
         c.execute(
-            "UPDATE jobs SET status='running',started_at=COALESCE(started_at,?) WHERE id=?", (utc_now(), jid)
+            "UPDATE jobs SET status='running',started_at=COALESCE(started_at,?) WHERE id=?",
+            (utc_now(), jid),
         )
     p = json.loads(row["input_json"])
     try:

@@ -15,14 +15,11 @@ from litreview_runtime.db import utc_now
 from litreview_runtime.local_scan import infer_paper_from_path, sha256_file
 
 from . import catalog, evidence
+from .incremental import remember, revision
 
 
 def relative(sha):
     return f"raw/pdf/{sha[:2]}/{sha[2:4]}/{sha}.pdf"
-
-
-def revision(st):
-    return (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
 
 
 def publish(base, path, st, expected=None):
@@ -118,8 +115,9 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
                     and revision(path.stat()) == revision(st)
                     and sha256_file(disk) == prev["sha"]
                 ):
-                    if job:
-                        with db.connect() as c:
+                    with db.connect() as c:
+                        remember(c, prev["id"], p, path, st, disk)
+                        if job:
                             c.execute(
                                 "UPDATE harvest_items SET vault_file=? WHERE job=? AND key=?",
                                 (prev["file_id"], job, original),
@@ -171,6 +169,7 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
         ).hexdigest()
         if prior and prior["stamp"] == fingerprint and not old:
             fid = prior["file_id"]
+            remember(c, prior["id"], p, path, st, target)
             if job:
                 c.execute("UPDATE harvest_items SET vault_file=? WHERE job=? AND key=?", (fid, job, original))
             return prior["paper_id"], fid, "unchanged"
@@ -220,7 +219,7 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
                          discovered_at,parse_status,managed_rel) VALUES(?,?,?,?,'pdf',?,?,?,'pending',?)""",
                 (pid, display, sha, st.st_size, birth, modified, stamp, managed),
             ).lastrowid
-        c.execute(
+        event = c.execute(
             """INSERT INTO vault_events(uid,source,folder,rel,sha,paper_id,file_id,job,
                  kind,original,device,root,captured,downloaded,candidate,evidence,stamp)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -243,7 +242,9 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
                 json.dumps(info, ensure_ascii=False),
                 fingerprint,
             ),
-        )
+        ).lastrowid
+        if not remote:
+            remember(c, event, p, path, st, target)
         if remote:
             c.execute(
                 "UPDATE harvest_refs SET file_id=?,file_version=? WHERE origin=? AND key=?",

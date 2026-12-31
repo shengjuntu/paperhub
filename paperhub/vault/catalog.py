@@ -33,6 +33,9 @@ def init(db):
           kind TEXT NOT NULL, original TEXT NOT NULL, device TEXT NOT NULL, root TEXT NOT NULL,
           captured TEXT NOT NULL, downloaded TEXT, candidate TEXT, evidence TEXT NOT NULL,
           stamp TEXT NOT NULL, current INTEGER NOT NULL DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS vault_checks(
+          event INTEGER PRIMARY KEY REFERENCES vault_events(id) ON DELETE CASCADE,
+          original TEXT NOT NULL, managed TEXT NOT NULL, history TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS vault_file ON vault_events(file_id,current);
         CREATE INDEX IF NOT EXISTS vault_sha ON vault_events(sha);
         CREATE INDEX IF NOT EXISTS vault_paper ON vault_events(paper_id);
@@ -44,6 +47,7 @@ def init(db):
         """)
         db._ensure_column(c, "vault_sources", "excluded", "TEXT NOT NULL DEFAULT '[]'")
         db._ensure_column(c, "harvest_items", "vault_file", "INTEGER")
+        db._ensure_column(c, "harvest_runs", "skipped_pdf", "INTEGER NOT NULL DEFAULT 0")
         c.execute("CREATE INDEX IF NOT EXISTS harvest_vault_file ON harvest_items(job,vault_file)")
 
 
