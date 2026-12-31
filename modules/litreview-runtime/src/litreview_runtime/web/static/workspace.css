@@ -1,0 +1,47 @@
+:root{--bg:#0d141f;--panel:#151f2d;--panel2:#101a28;--line:#2b394b;--accent:#78dec7;--muted:#a0b0c5;--text:#e0e8f2}
+[hidden]{display:none!important}
+body{font-size:14px;line-height:1.55}
+.topbar{height:66px;padding:0 26px;background:#101927;z-index:4}
+.logo,.row{display:flex;align-items:center;gap:10px}.logo h1{font-size:21px;letter-spacing:.01em}
+.version{font-size:12px;color:var(--muted);border-left:1px solid var(--line);padding-left:13px;margin-left:5px}
+.layout{grid-template-columns:198px minmax(0,1fr);min-height:calc(100vh - 66px)}
+.sidebar{top:66px;height:calc(100vh - 66px);padding:17px;background:#101927}
+.navgroup{font-size:11px;color:#8297b4;margin:18px 0 6px;padding-left:9px;letter-spacing:.13em}
+.nav{border:none;margin:2px 0;padding:8px 12px;color:#c6d3e4;font-weight:500;line-height:1.4}
+.nav:hover,.ghost:hover,.groupCard:hover,.tlrow:hover{background:#213143}
+.nav.active,.picked,.tlrow.picked{color:#91eed6;background:#193939}
+.nav.active{box-shadow:inset 3px 0 var(--accent);font-weight:650}
+.content{padding:26px 3%;width:100%;max-width:1690px;margin:0 auto;min-width:0}
+button,input,select,textarea{font-family:inherit;font-size:14px;border-radius:8px}
+button{padding:9px 15px;font-weight:600;transition:background .15s;white-space:normal}
+button:disabled{cursor:default;opacity:.52}
+button:not(.ghost,.nav,.groupCard,.tlrow):enabled:hover{filter:brightness(1.08)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input:not([type=checkbox],[type=radio]),textarea{min-width:0;max-width:100%;color:var(--text);background:#0e1724;border:1px solid #374558;padding:10px 12px}
+input[type=checkbox]{min-width:auto;accent-color:var(--accent)}
+input[type=number],#idxK{min-width:0;width:96px;max-width:100%;flex:none}
+.filters{margin:16px 0}.row.wrap label{max-width:100%}
+.card,.stat{border-radius:12px;box-shadow:none;overflow-wrap:anywhere;min-width:0}
+.section-head{align-items:center;margin-bottom:21px;flex-wrap:wrap}
+.section-head h2{font-size:23px;letter-spacing:.02em}
+.stat{color:var(--muted);font-size:13px}
+.stat .num{font-size:26px;font-weight:650}
+.flowCard{padding:20px;background:linear-gradient(105deg,#163431,#152630);border-color:#28534e}
+.flowCard h3{margin:0}
+#feedback,.error{background:#41262f;color:#ffb3a5;padding:10px 14px;margin-bottom:12px;border-radius:8px;overflow-wrap:anywhere}
+#hRoot{min-width:min(400px,42vw)}
+#tab-conf .row{margin:12px 0} .scanOptions,.indexNotice,.jobLine{padding:12px 14px;background:#172839;color:#b1c7dc;border-radius:9px;margin-bottom:14px}
+.indexNotice:empty,#idxState:empty,#jobIndex:empty{display:none}
+#clustersCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:12px;margin-bottom:18px;max-height:45vh;overflow:auto}
+.groupCard{border:1px solid var(--line);padding:15px;text-align:left;background:var(--panel);color:var(--text)}
+.groupCard.picked{border-color:var(--accent);background:#193737}
+.terms{display:block;margin-top:9px;overflow-wrap:anywhere;font-size:13px;color:var(--muted);font-weight:400}
+.groupCard strong,#tlTotal{color:var(--accent)}
+progress{accent-color:var(--accent);width:100%;height:8px;display:block;margin-top:9px}
+#tlBars{margin-top:18px;max-height:46vh;overflow:auto}
+.tlrow{display:grid;width:100%;background:transparent;border:none;padding:9px;grid-template-columns:90px minmax(0,1fr) 65px;gap:16px;color:var(--text)}
+.tlbar{height:10px;border-radius:3px}.tlc{text-align:right}.tlp{text-align:left;font-size:13px}
+.pager{justify-content:center;padding-top:16px}.results{overflow-wrap:anywhere}
+#tab-files #files{max-height:46vh;overflow:auto}
+summary{cursor:pointer}label.check{display:inline-flex;align-items:center;gap:6px}
+@media(max-width:900px){.layout{display:block}.sidebar{height:auto;position:static;display:flex;overflow:auto;gap:6px;padding:7px 12px}.nav{width:auto;white-space:nowrap}.navgroup{display:none}.content{padding:18px 14px}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.version{display:none}.topbar{padding:0 12px}.topbar button{font-size:12px;padding:7px 9px}.row{flex-wrap:wrap}.logo{gap:4px}.logo h1{font-size:18px}#hRoot{min-width:0;width:95%}.tlrow{grid-template-columns:79px minmax(0,1fr) 43px;gap:8px}.card{padding:12px}}

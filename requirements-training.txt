@@ -1,0 +1,5 @@
+# Install the PyTorch build for your CPU/CUDA runtime in this interpreter first.
+transformers==4.56.2
+peft==0.17.1
+accelerate==1.10.1
+darwin-memo==0.6.0

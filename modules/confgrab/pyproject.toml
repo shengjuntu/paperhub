@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "confgrab"
+version = "0.3.0"
+description = "Multi-conference paper grabber (Parquet + PDF), with adapter architecture."
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+  "requests>=2.31.0",
+  "typer>=0.9.0",
+  "tqdm>=4.66.0",
+  "tenacity>=8.2.3",
+  "pyarrow>=12.0.0",
+  "beautifulsoup4>=4.12.0",
+]
+
+[project.scripts]
+confgrab = "confgrab.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

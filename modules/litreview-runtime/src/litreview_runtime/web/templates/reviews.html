@@ -1,0 +1,30 @@
+<div class="section-head"><h2>专题综述</h2></div>
+<section class="card">
+  <div class="row wrap"><label>研究专题 <select id="rvTopic"></select></label>
+    <button class="ghost" id="rvNew">新建专题</button></div>
+  <div id="rvCreate" hidden><label>专题名称 <input id="rvName" maxlength="120"></label> <button id="rvCreateBtn">创建</button></div>
+  <div id="rvScope" hidden><label>研究问题与范围 <textarea id="rvQuestion" rows="2" maxlength="4000"></textarea></label>
+    <button class="ghost" id="rvSaveQ">保存问题</button> <button class="ghost" id="trainTopic">用本专题的纳入论文建训练语料</button></div>
+</section>
+<p role="status" id="rvMsg" aria-live="polite"></p>
+<div id="rvWork" hidden>
+<section class="card"><h3>选文与证据</h3>
+  <div class="row wrap"><select id="rvFrom" aria-label="候选来源"><option value="library">论文库</option><option value="seed">专题种子</option><option value="cluster">主题聚类</option></select>
+  <input id="rvQuery" aria-label="论文题名或聚类编号" placeholder="论文题名或关键词"><button id="rvFind" class="ghost">查找候选</button></div>
+  <div id="rvFound"></div><div id="rvPapers"></div>
+  <section id="rvReader" class="nested" hidden>
+    <h4 id="rvReaderTitle"></h4><label>原文位置 <select id="rvSource"></select></label>
+    <label>选中要引用的原文 <textarea id="rvOriginal" rows="7" readonly></textarea></label>
+    <button class="ghost" id="rvUse">使用选中文字</button>
+    <label>逐字摘录 <textarea id="rvQuote" rows="2" maxlength="3000"></textarea></label>
+    <label>你的解读（可选）<textarea id="rvNote" rows="2" maxlength="1500"></textarea></label>
+    <button id="rvCapture">保存证据</button></section>
+  <details><summary>当前证据清单 <span id="rvCount"></span></summary><div id="rvEvidence"></div></details>
+</section>
+<section class="card"><h3>综述版本</h3>
+  <div class="row wrap"><label>生成方式 <select id="rvEngine"><option value="extractive">原文与读者笔记</option><option value="llm">LLM 跨论文综合</option></select></label>
+  <button id="rvRun">生成新草稿</button></div>
+  <div class="row wrap"><label>查看版本 <select id="rvVersion"></select></label>
+  <label>与哪个版本比较 <select id="rvBase"></select></label><button class="ghost" id="rvDiff">查看差异</button></div>
+  <div id="rvChanges"></div><div id="rvDraft"></div>
+</section></div>

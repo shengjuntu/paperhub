@@ -1,0 +1,39 @@
+# Local PaperHub workspaces and derived data
+/data/
+/workspaces/
+/runtime/
+/reports/
+/modules/litreview-runtime/data/
+/modules/litreview-runtime/runtime/
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.db
+*.db-wal
+*.db-shm
+*.harvest.lock
+*.pdf
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+/config/*.local.yaml
+
+# Python environments and generated files
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+build/
+dist/
+*.log
+.DS_Store
+Thumbs.db

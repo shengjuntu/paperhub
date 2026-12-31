@@ -1,0 +1,250 @@
+"""One OS-locked acquisition worker per workspace. The Web process owns its lifetime."""
+
+import argparse
+import json
+import logging
+import os
+import sys
+import threading
+import time
+from contextlib import contextmanager
+
+from litreview_runtime.db import LitReviewDB, utc_now
+
+from . import ingest, sources, store
+
+
+@contextmanager
+def workspace_lock(path):
+    with open(str(path) + ".harvest.lock", "a+b") as f:
+        if os.name == "nt":
+            import msvcrt
+
+            if not f.tell():
+                f.write(b"0")
+                f.flush()
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                yield False
+                return
+        else:
+            import fcntl
+
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+        yield True
+
+
+def recover(db):
+    with db.connect() as c:
+        c.execute("""UPDATE jobs SET status='pending' WHERE status='running'
+                     AND id IN (SELECT id FROM harvest_runs)""")
+
+
+def stage(db, jid, p):
+    info = {}
+    previous = None
+    if p["source"] == "zotero":
+        with db.connect() as c:
+            row = c.execute(
+                "SELECT version FROM zotero_collections WHERE scope=?", (sources.collection_scope(p),)
+            ).fetchone()
+            previous = row[0] if row else None
+    # Discovery is replayable. Only a complete enumeration may replace collection membership.
+    with db.connect() as c:
+        c.execute("DELETE FROM harvest_items WHERE job=?", (jid,))
+    pending = []
+
+    def flush():
+        if pending:
+            with db.connect() as c:
+                c.executemany(
+                    """INSERT INTO harvest_items(job,key,title,payload,pdf) VALUES(?,?,?,?,?)
+                      ON CONFLICT(job,key) DO UPDATE SET title=excluded.title,payload=excluded.payload""",
+                    pending,
+                )
+            pending.clear()
+
+    try:
+        for key, title, raw in sources.discover(p, info, previous):
+            pending.append(
+                (
+                    jid,
+                    key,
+                    title,
+                    json.dumps(raw, ensure_ascii=False),
+                    "pending" if p.get("download_pdf") else "not_requested",
+                )
+            )
+            if len(pending) >= 25:
+                flush()
+    finally:
+        flush()
+    with db.connect() as c:
+        count = c.execute("SELECT count(*) FROM harvest_items WHERE job=?", (jid,)).fetchone()[0]
+        if p["source"] == "arxiv" and count != info["total"]:
+            raise ValueError("arXiv 去重条数与来源总数不一致，请重试或缩小日期范围")
+        if p["source"] == "conference" and count == 0:
+            raise ValueError("此届会议未发现条目，请核对年份、来源可用性和录用筛选")
+        c.execute(
+            "UPDATE harvest_runs SET enumerated=1,upstream_total=?,remote_version=?,unchanged=? WHERE id=?",
+            (info.get("total"), info.get("version"), bool(info.get("unchanged")), jid),
+        )
+
+
+def finish(db, jid, p):
+    prepare = p["source"] == "local" and p.get("prepare_index", False)
+    if prepare:
+        from paperhub.discovery import store as discovery
+
+        discovery.init(db)
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        n, errors = c.execute(
+            "SELECT count(*),count(CASE WHEN state='failed' THEN 1 END) FROM harvest_items WHERE job=?",
+            (jid,),
+        ).fetchone()
+        status = ("partial" if errors < n else "failed") if errors else "success"
+        summary = {"found": n, "failed": errors}
+        if prepare and n > errors:
+            from paperhub.discovery.index import reusable_edition
+
+            reused = reusable_edition(c, jid)
+            if reused:
+                summary["reused_index"] = reused
+            else:
+                summary["index_job"] = discovery.enqueue_in(
+                    c=c,
+                    kind="search_build",
+                    params={"parse_pending": True, "clusters": None, "batch": jid},
+                    tid=None,
+                )
+        if status == "success" and p["source"] == "zotero":
+            scope = sources.collection_scope(p)
+            run = c.execute("SELECT remote_version,unchanged FROM harvest_runs WHERE id=?", (jid,)).fetchone()
+            prev = c.execute("SELECT version FROM zotero_collections WHERE scope=?", (scope,)).fetchone()
+            if not run["unchanged"] and (not prev or prev[0] <= run["remote_version"]):
+                c.execute("DELETE FROM zotero_seeds WHERE scope=?", (scope,))
+                for item in c.execute("SELECT key,paper_id,payload FROM harvest_items WHERE job=?", (jid,)):
+                    c.execute(
+                        "INSERT INTO zotero_seeds VALUES(?,?,?,?)",
+                        (
+                            scope,
+                            item["key"],
+                            item["paper_id"],
+                            json.loads(item["payload"])["data"].get("dateAdded"),
+                        ),
+                    )
+                c.execute(
+                    "INSERT OR REPLACE INTO zotero_collections VALUES(?,?)", (scope, run["remote_version"])
+                )
+        c.execute(
+            "UPDATE jobs SET status=?,progress=1,finished_at=?,result_json=?,error_msg=? WHERE id=?",
+            (
+                status,
+                utc_now(),
+                json.dumps(summary),
+                f"{errors} 条失败" if errors else None,
+                jid,
+            ),
+        )
+
+
+def run_one(db):
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("""SELECT j.id,j.input_json,h.enumerated FROM jobs j JOIN harvest_runs h ON h.id=j.id
+                         WHERE status='pending' ORDER BY j.id LIMIT 1""").fetchone()
+        if not row:
+            return False
+        jid = row["id"]
+        c.execute(
+            "UPDATE jobs SET status='running',started_at=COALESCE(started_at,?) WHERE id=?", (utc_now(), jid)
+        )
+    p = json.loads(row["input_json"])
+    try:
+        if "mirror_root" in p:
+            raise ValueError("请通过论文采集重新扫描目录")
+        if not row["enumerated"]:
+            stage(db, jid, p)
+        while True:
+            with db.connect() as c:
+                items = c.execute(
+                    "SELECT * FROM harvest_items WHERE job=? AND state='pending' ORDER BY key LIMIT 50",
+                    (jid,),
+                ).fetchall()
+            if not items:
+                break
+            for item in items:
+                try:
+                    pid, action, pdf = ingest.process(db, jid, p, item)
+                except Exception as exc:
+                    with db.connect() as c:
+                        c.execute(
+                            """UPDATE harvest_items SET state='failed',error=?,
+                                     pdf=CASE WHEN pdf='pending' AND paper_id IS NOT NULL THEN 'failed' ELSE pdf END
+                                     WHERE job=? AND key=?""",
+                            (str(exc), jid, item["key"]),
+                        )
+                else:
+                    with db.connect() as c:
+                        c.execute(
+                            "UPDATE harvest_items SET state='done',paper_id=?,action=COALESCE(?,action),pdf=?,error=NULL WHERE job=? AND key=?",
+                            (pid, action, pdf, jid, item["key"]),
+                        )
+                        c.execute("UPDATE harvest_runs SET last_key=? WHERE id=?", (item["key"], jid))
+        finish(db, jid, p)
+    except Exception as exc:
+        with db.connect() as c:
+            c.execute(
+                "UPDATE jobs SET status='failed',error_msg=?,finished_at=? WHERE id=?",
+                (str(exc), utc_now(), jid),
+            )
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--db", required=True)
+    parser.add_argument("--parent-pipe", action="store_true")
+    args = parser.parse_args()
+    if args.parent_pipe:
+
+        def watch():
+            sys.stdin.buffer.read()
+            os._exit(0)
+
+        threading.Thread(target=watch, daemon=True).start()
+    from paperhub.discovery import store as discovery
+
+    db = LitReviewDB(args.db)
+    discovery.init(db)
+    while True:
+        with workspace_lock(db.path) as locked:
+            if locked:
+                recover(db)
+                discovery.recover(db)
+                next_radar_check = 0
+                while True:
+                    try:
+                        store.tick(db)
+                        if time.monotonic() >= next_radar_check:
+                            discovery.schedule(db)
+                            next_radar_check = time.monotonic() + 30
+                        harvested = run_one(db)
+                        analyzed = discovery.run_one(db)
+                        if not harvested and not analyzed:
+                            time.sleep(0.8)
+                    except Exception:
+                        logging.exception("采集 worker")
+                        time.sleep(2)
+        time.sleep(1)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PaperHub · 论文库</title>
+  <link rel="stylesheet" href="/static/style.css?v=070" />
+{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=070" />{% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v=070" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 9 16 3l12 6-12 6z" fill="#68e3c7"/><path d="m4 15 12 6 12-6M4 21l12 6 12-6" stroke="#68e3c7" stroke-width="3" stroke-linejoin="round"/></svg>
+    <h1>PaperHub</h1><span class="version">v0.7.0</span></div>
+    <div class="row"><button class="ghost" id="refresh">刷新</button><button data-open="conf">＋ 采集论文</button></div>
+  </header>
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="navgroup">论文管理</div>
+      <button class="nav active" data-tab="dashboard">工作区概览</button>
+      <button class="nav" data-tab="conf">论文采集</button>
+      <button class="nav" data-tab="inbox">论文收件箱</button>
+      <button class="nav" data-tab="files">文件与解析</button>
+      <div class="navgroup">检索与分析</div>
+      <button class="nav" data-tab="fulltext">全文检索</button>
+      <button class="nav" data-tab="search">题录与片段</button>
+      <button class="nav" data-tab="clusters">主题聚类</button>
+      <button class="nav" data-tab="timeline">论文时间线</button>
+      <div class="navgroup">研究工具</div>
+      <button class="nav" data-tab="radar">论文雷达</button>
+      <button class="nav" data-tab="survey">专题综述</button>
+      <button class="nav" data-tab="kb">训练工作台</button>
+      <div class="navgroup">系统</div>
+      <button class="nav" data-tab="index">索引管理</button>
+      <button class="nav" data-tab="jobs">任务中心</button>
+      <button class="nav" data-tab="env">运行环境</button>
+    </aside>
+
+    <section class="content"><div role="alert" id="feedback" hidden></div>
+      <section id="tab-dashboard" class="tab active">
+        <div class="section-head">
+          <div>
+            <h2>工作区概览</h2>
+            <p>查看论文、文件和索引的最新状态。</p>
+          </div>
+        </div>
+        <div id="cards" class="cards"></div>
+        <div class="flowCard card row between wrap">
+          <div><h3 id="homeLead">正在读取工作区</h3><p id="homeHint" class="hint"></p></div>
+          <button id="homeAction" data-open="conf">扫描目录</button>
+        </div>
+        <div class="grid2">
+          <section class="card">
+            <h3>最近论文</h3>
+            <div id="recentPapers" class="results compact"></div>
+          </section>
+          <section class="card">
+            <h3>最近任务</h3>
+            <div id="recentJobs" class="results compact"></div>
+          </section>
+        </div>
+      </section>
+
+      <section id="tab-inbox" class="tab">
+        {% include "inbox.html" %}
+      </section>
+      <section id="tab-files" class="tab">
+        <div class="section-head"><div><h2>文件与解析</h2><p>按文件检查正文与解析状态。批量处理请到索引管理。</p></div><button data-open="index">索引管理</button></div>
+        <section class="card">
+          <div class="row wrap between">
+            <h3>本地文件</h3>
+            <div class="row grow">
+              <input id="fileQ" placeholder="搜索路径、标题、arXiv id" />
+              <button id="fileSearchBtn">查文件</button>
+            </div>
+          </div>
+          {% if not request.app.state.has_liteparse %}<p class="hint">已启用内置正文提取。扫描件需另行配置 OCR。</p>{% endif %}
+          <div id="files" class="results"></div>
+          <details id="readOpen"><summary>待解析、失败及需 OCR 的文件</summary>
+          <div class="row wrap"><select id="readState"><option value="all">全部待处理</option><option value="pending">待解析</option><option value="empty">解析无文本</option><option value="failed">失败</option></select>
+          <select id="readBackend"><option value="simple">提取原文</option>{% if request.app.state.has_liteparse %}<option value="liteparse">LiteParse / OCR</option>{% endif %}</select>
+          <input id="readPages" placeholder="页码 2,4-6；留空取全部"></div><div id="readRows"></div>
+          <button id="readPrev">上一页</button><button id="readNext">下一页</button></details>
+        </section>
+      </section>
+
+      <section id="tab-search" class="tab">
+        <div class="section-head">
+          <div>
+            <h2>题录与片段</h2>
+            <p>按题名、摘要等题录信息搜索，或直接查找已解析的原文片段。</p>
+          </div>
+        </div>
+        <section class="card">
+          <h3>论文搜索</h3>
+          <div class="row">
+            <input id="q" placeholder="agent memory retrieval" />
+            <button id="searchBtn">搜索</button>
+          </div>
+          <div id="paperResults" class="results"></div>
+        </section>
+        <section class="card">
+          <h3>证据检索</h3>
+          <div class="row">
+            <input id="eq" placeholder="method, dataset, experiment..." />
+            <button id="evidenceBtn">搜索证据</button>
+          </div>
+          <div id="evidenceResults" class="results"></div>
+        </section>
+      </section>
+
+      <section id="tab-fulltext" class="tab">
+        <div class="section-head"><div><h2>全文检索</h2><p>在题名、摘要和已解析正文中使用 BM25 检索。</p></div><button data-open="index" class="ghost">管理索引</button></div>
+        <div class="indexNotice" id="ftNotice"></div>
+        <section class="card">
+          <div class="row wrap"><input id="ftq" aria-label="检索关键词" placeholder="输入中文或英文关键词">
+            <select id="ftcluster" aria-label="主题聚类"><option value="">全部聚类</option></select>
+            <button id="ftBtn">检索</button></div>
+          <div class="row wrap filters">
+            <label>发表年份 <input id="ftYearFrom" type="number" min="1000" max="9999" placeholder="起始"></label>
+            <label>至 <input id="ftYearTo" type="number" min="1000" max="9999" placeholder="结束"></label>
+            <select id="ftlimit" aria-label="每页数量"><option value="20">每页 20 篇</option><option value="50">每页 50 篇</option></select>
+            <button class="ghost" id="ftPrev" disabled>上一页</button><button class="ghost" id="ftNext" disabled>下一页</button>
+          </div>
+          <div id="ftmeta" class="hint" role="status"></div><div id="ftResults" class="results"></div>
+        </section>
+      </section>
+      <section id="tab-detail" class="tab">
+        <div class="section-head">
+          <div>
+            <h2>论文详情</h2>
+            <p>论文、文件、解析记录、页面和证据片段集中查看。</p>
+          </div>
+          <button id="backToSearch">返回列表</button>
+        </div>
+        <div id="paperDetail"></div>
+      </section>
+
+      <section id="tab-radar" class="tab">
+        <div class="section-head">
+          <div>
+            <h2>论文雷达</h2>
+            <p>采集后的论文在这里进行规则评分、本地 triage、人工标记，先筛出值得读的论文。</p>
+          </div>
+        </div>
+        {% if request.app.state.paperhub_harvest %}{% include "topic_radar.html" %}<details class="card"><summary>规则评分、Triage 与雷达日报</summary><a href="/v1/reports/radar.md" target="_blank">导出规则雷达日报</a>{% endif %}
+        <section class="card">
+          <h3>评分 / Triage 控制</h3>
+          <div class="row wrap">
+            <input id="scoreProfile" value="default" title="profile" />
+            <input id="radarDays" value="30" title="days" />
+            <input id="scoreLimit" value="200" title="limit" />
+            <select id="radarPriority">
+              <option value="">all priority</option>
+              <option value="high">high</option>
+              <option value="medium">medium</option>
+              <option value="low">low</option>
+            </select>
+            <label class="check"><input id="scoreRescore" type="checkbox" /> 重新评分</label>
+            <label class="check"><input id="triageRescore" type="checkbox" /> 重新 triage</label>
+            <label class="check"><input id="triageAutoMark" type="checkbox" checked /> 自动标记</label>
+            <button id="scoreBtn">规则评分</button>
+            <button id="localTriageBtn">本地 Triage</button>
+            <button id="radarBtn">加载 Radar</button>
+          </div>
+          <div id="scoringOverview" class="pillbar"></div>
+          <pre id="scoreResult" class="smallpre"></pre>
+        </section>
+        <section class="card">
+          <h3>Radar 结果</h3>
+          <div id="radarResults" class="results"></div>
+        </section>
+        <section class="card">
+          <h3>Triage Runs</h3>
+          <div id="triageRuns" class="results compact"></div>
+        </section>{% if request.app.state.paperhub_harvest %}</details>{% endif %}
+      </section>
+
+      <section id="tab-kb" class="tab">{% include "training.html" %}</section>
+      <section id="tab-survey" class="tab">{% include "reviews.html" %}</section>
+      <section id="tab-clusters" class="tab">
+        <div class="section-head"><div><h2>主题聚类</h2><p>按关键词浏览相近论文，选择一组查看成员。</p></div><button data-open="index">管理聚类</button></div>
+        <div class="indexNotice" id="clusterNotice"></div>
+        <div id="clustersCards"></div><div id="clusterMembers"></div>
+      </section>
+      <section id="tab-timeline" class="tab">
+        <div class="section-head"><div><h2>论文时间线</h2><p>选择日期来源和统计粒度，点击时间段查看论文。</p></div></div>
+        <div class="card">
+          <div class="row wrap between">
+            <div class="row wrap">
+              <select id="tlBasis" aria-label="日期来源"><option value="added">入库时间</option><option value="modified">文件修改时间</option><option value="published">论文发表时间</option></select>
+              <select id="tlGran" aria-label="统计粒度"><option value="year">按年</option><option value="month" selected>按月</option><option value="week">按周</option><option value="day">按日</option></select>
+              <button id="tlBtn" class="ghost">刷新统计</button>
+            </div>
+            <strong id="tlTotal"></strong>
+          </div>
+          <div class="hint" id="tlHint"></div>
+          <div id="tlBars"></div>
+        </div>
+        <div id="tlPapers"></div>
+      </section>
+      <section id="tab-index" class="tab">
+        <div class="section-head"><div><h2>索引管理</h2><p>全文检索和主题聚类共同使用一份索引。新版本校验通过后才会切换。</p></div></div>
+        <section class="card">
+          <h3>更新工作区</h3>
+          <div class="indexNotice" id="idxSummary"></div>
+          <div class="row wrap filters"><label class="check"><input id="idxParse" type="checkbox" checked>先提取待解析文件的正文</label>
+          <label>聚类 <select id="idxMode"><option value="auto">自动分组</option><option value="manual">指定组数</option><option value="off">仅全文索引</option></select></label>
+          <input aria-label="组数" type="number" id="idxK" hidden min="1" max="200" value="8">
+          <button id="buildIdx">构建索引</button></div>
+          <p class="hint">只处理待解析的 PDF、TXT 和 Markdown。图片型 PDF 需单独做 OCR。索引覆盖当前工作区的全部论文。</p>
+          <div id="idxState" role="status"></div>
+          <div class="row wrap"><button data-open="fulltext" class="ghost">去全文检索</button><button data-open="clusters" class="ghost">浏览聚类</button></div>
+        </section>
+        <section class="card"><h3>索引版本</h3><div id="editionList"></div></section>
+      </section>
+      {% include "harvest.html" %}
+      <section id="tab-env" class="tab">
+        <div class="section-head">
+          <div>
+            <h2>运行环境</h2>
+            <p>检查数据库位置、系统环境和解析组件。</p>
+          </div>
+        </div>
+        <section class="card"><pre id="health">loading...</pre></section>
+        <section class="card"><h3>可用工具</h3><pre id="manifest">loading...</pre></section>
+      </section>
+    </section>
+  </main>
+  <script>window.hasLiteParse = {{ "true" if request.app.state.has_liteparse else "false" }}; window.INITIAL_PAPER_ID = {{ paper_id | default('null') }};</script>
+  <script src="/static/app.js?v=070"></script><script src="/static/library.js?v=070"></script>
+{% if request.app.state.paperhub_harvest %}<script src="/static/harvest.js?v=070"></script><script src="/static/discovery.js?v=070"></script><script src="/static/reviews.js?v=070"></script><script src="/static/training.js?v=070"></script><script src="/static/inbox.js?v=070"></script>{% endif %}
+</body>
+</html>

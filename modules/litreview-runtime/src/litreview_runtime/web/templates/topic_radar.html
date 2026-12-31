@@ -1,0 +1,31 @@
+<section class="card">
+  <div class="row wrap">
+    <label>研究专题 <select id="topicPick"></select></label>
+    <button type="button" id="topicNew" class="ghost">新建专题</button><button type="button" id="topicEdit" class="ghost">编辑</button>
+  </div>
+  <form id="topicForm" hidden>
+    <div class="row wrap"><label>专题名称 <input id="topicName" required maxlength="120" placeholder="流式 ASR 分段"></label>
+    <label>关键词 <input id="topicWords" placeholder="streaming ASR endpointing 语音分段"></label></div>
+    <div class="row wrap"><label>查找种子论文 <input id="seedQuery" placeholder="输入题名的一部分"></label>
+    <button type="button" id="seedFind" class="ghost">查找</button></div>
+    <div id="seedFound"></div><div class="row wrap" id="seedChosen"></div>
+    <fieldset><legend>种子来源</legend><div id="seedScopes"></div>
+    <div class="row wrap"><label>核心书目专题 <select id="seedCore"></select></label>
+      <label><input type="checkbox" name="seedMark" value="favorite"> 收藏</label>
+      <label><input type="checkbox" name="seedMark" value="core_candidate"> 核心候选</label>
+      <label><input type="checkbox" name="seedMark" value="deep_read"> 精读标记</label></div></fieldset>
+    <label><input type="checkbox" id="topicAuto"> 自动更新当天雷达（UTC）</label>
+    <div class="row"><button>保存专题</button><button type="button" class="ghost" id="topicCancel">取消</button></div>
+  </form>
+  <div id="rankControls">
+    <button id="openReview" class="ghost">打开本专题综述</button>
+    <div class="row wrap"><label>入库或更新日期（UTC） <input type="date" id="rankFirst"></label><label>至 <input type="date" id="rankLast"></label>
+    <label>指定整批 <input type="number" min="1" id="rankJob" placeholder="可选，采集任务编号" style="max-width:10em"></label>
+    <button id="rankGo">生成排序</button></div>
+    <p class="hint">指定采集任务后，取该批全部已登记题录。各篇发表时间在结果中显示。</p>
+    <div class="row wrap"><label>历史结果 <select id="rankHistory"></select></label>
+    <label>排序 <select id="rankOrder"><option value="score">专题种子</option><option value="baseline">关键词基线</option></select></label></div>
+  </div>
+  <p id="rankState" role="status"></p><a id="rankExport" hidden>导出本批前 30 篇（Markdown）</a><div id="rankPapers"></div>
+  <div class="row"><button type="button" id="rankPrev" class="ghost">上一页</button><span id="rankPage"></span><button type="button" id="rankNext" class="ghost">下一页</button></div>
+</section>

@@ -1,0 +1,34 @@
+<div class="section-head"><h2>领域训练工作台</h2></div>
+<p role="status" aria-live="polite" id="trStatus"></p>
+<section class="card"><h3>语料与样本</h3>
+<div class="row wrap"><label>语料批次 <select id="trBatch"></select></label><button id="trNew" class="ghost">新建语料批次</button></div>
+<form id="trForm" hidden><label>批次名称 <input id="trName" required maxlength="160"></label>
+<div class="row wrap"><label>论文来源 <select id="trSource"><option value="topic">专题已纳入论文</option><option value="search">题录检索</option><option value="fulltext">工作区 BM25 全文检索</option><option value="ids">指定论文编号</option><option value="cluster">当前索引的聚类</option></select></label>
+<select id="trTopic" aria-label="专题"></select><input id="trQuery" aria-label="选文条件" hidden></div>
+<div class="row wrap"><label>最多论文 <input type="number" id="trLimit" value="60" min="1" max="500"></label>
+<label>每篇最多片段 <input type="number" id="trCap" value="8" min="1" max="100"></label>
+<label>验证集 % <input type="number" id="trValid" value="10" min="0" max="80"></label>
+<label>测试集 % <input type="number" id="trTest" value="10" min="0" max="80"></label></div><button>固定语料与分组</button></form>
+<div id="trBatchInfo"></div><button id="trGen">生成指令并评分</button>
+<div class="row wrap"><label>候选批次 <select id="trGeneration"></select></label><button id="trSamples" class="ghost">查看样本与出处</button>
+<button id="trDarwin" class="ghost">运行 Darwin 筛选</button></div>
+<div id="trSampleList"></div>
+</section>
+<section class="card"><h3>数据集版本</h3>
+<div class="row wrap"><label>训练样本 <select id="trMode"><option value="ibt">IBT 质量筛选</option><option value="darwin">Darwin 存活集</option><option value="intersection">两者交集</option><option value="union">两者并集</option><option value="legacy">已登记样本</option></select></label>
+<label>IBT 最低分 <input id="trScore" type="number" min="1" max="5" value="4"></label><label>Darwin 结果 <select id="trDarwinJob"></select></label>
+<button id="trPublish">固定数据集版本</button></div>
+<div class="row"><label>操作的数据集 <select id="trDataset"></select></label></div><div id="trExports"></div></section>
+<section class="card"><h3>微调与对照评测</h3>
+<div class="row wrap"><label>基座模型本地目录 <input id="trBase" placeholder="含 config.json 与 tokenizer 的目录"></label>
+<label>训练方式 <select id="trQuant"><option value="">LoRA</option><option value="4">4-bit QLoRA</option></select></label></div>
+<div class="row wrap"><label>优化步数 <input id="trSteps" type="number" min="1" value="100"></label><label>序列长度 <input id="trLength" type="number" min="32" value="1024"></label>
+<label>梯度累积 <input id="trAccum" type="number" min="1" value="4"></label><button id="trTrain">启动本地训练</button></div>
+<div class="row wrap"><label>适配器 <select id="trAdapter"></select></label><button class="ghost" id="trCompare">测试集同题对比</button><button class="ghost" id="trMerge">合并权重</button></div>
+<details><summary>百炼云端 SFT</summary><label>云端基座模型 <input id="trCloudModel" placeholder="已开通调优的模型 ID"></label>
+<label>作业名称 <input id="trCloudName" maxlength="100"></label><button id="trCloud">上传训练与验证集并提交付费作业</button></details>
+</section>
+<section class="card"><h3>任务与产物</h3><div class="row wrap"><select id="trJobs" aria-label="任务"></select><button class="ghost" id="trRefresh">刷新</button></div><div id="trResult"></div></section>
+<details class="card"><summary>自有数据与模型资产</summary><div id="trAssets"></div>
+<div class="row wrap"><select id="trAssetKind" aria-label="资产类型"><option value="ibt">IBT 问答 JSONL</option><option value="survivors">Darwin 问答 JSONL</option><option value="adapter">LoRA 适配器</option><option value="merged">合并模型</option><option value="memory">记忆快照</option><option value="cloud_record">云作业记录</option></select>
+<input id="trAssetName" aria-label="资产名称" placeholder="资产名称"><input id="trAssetPath" aria-label="资产路径" placeholder="文件或模型目录"><button id="trRegister">登记资产</button></div></details>

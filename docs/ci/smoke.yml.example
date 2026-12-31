@@ -1,0 +1,34 @@
+name: PaperHub desktop checks
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  desktop:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    env:
+      PYTHONUTF8: "1"
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Windows setup and checks
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call start.bat --setup-only || exit /b 1
+          .venv\Scripts\python.exe -m pip install "pytest>=8" "httpx==0.28.1" || exit /b 1
+          .venv\Scripts\python.exe scripts\smoke.py || exit /b 1
+          .venv\Scripts\python.exe -m pytest -q
+      - name: Linux setup and checks
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sh start.sh --setup-only
+          .venv/bin/python -m pip install 'pytest>=8' 'httpx==0.28.1'
+          .venv/bin/python scripts/smoke.py
+          .venv/bin/python -m pytest -q

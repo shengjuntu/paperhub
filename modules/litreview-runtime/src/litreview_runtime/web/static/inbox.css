@@ -1,0 +1,208 @@
+#tab-inbox [hidden] {
+  display: none !important;
+}
+#ibNotice:not(:empty) {
+  padding: 0.65rem 0.2rem;
+  color: var(--text);
+}
+.ibShell {
+  display: grid;
+  grid-template-columns: minmax(150px, 215px) minmax(0, 1fr);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+.ibFacet {
+  padding: 14px 10px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  max-height: 73vh;
+}
+.ibFacet label,
+.ibFacet summary {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 650;
+}
+.ibFacet select {
+  display: block;
+  width: 100%;
+  margin: 5px 0 13px;
+}
+.ibFacet details {
+  margin-top: 1rem;
+}
+.ibFacet summary {
+  cursor: pointer;
+  margin-bottom: 0.5rem;
+}
+.ibFacet button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  text-align: left;
+  padding: 7px 8px;
+  background: transparent;
+  color: var(--text);
+  width: 100%;
+  font-weight: 500;
+  font-size: 13px;
+}
+.ibFacet button:hover,
+.ibFacet button[aria-pressed="true"] {
+  background: var(--panel2);
+  color: var(--accent);
+}
+.ibFacet button small {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.ibCenter {
+  min-width: 0;
+}
+.ibCenter form,
+.ibTools,
+#ibBulk {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.ibCenter input[type="search"],
+.ibGrow {
+  flex: 1;
+  min-width: 10em;
+}
+.ibGrow input {
+  width: 100%;
+}
+.ibTools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ibTools span {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 13px;
+}
+.ibList {
+  max-height: 60vh;
+  overflow: auto;
+  min-height: 8rem;
+}
+.ibRow {
+  display: grid;
+  grid-template-columns: 18px 29px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.ibRow:hover,
+.ibRow.selected {
+  background: var(--panel2);
+}
+.ibRow button {
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 3px;
+  min-width: 0;
+}
+.ibRow button[data-star] {
+  font-size: 19px;
+  color: var(--muted);
+}
+.ibRow button[data-star][aria-pressed="true"] {
+  color: #f5bc45;
+}
+.ibRow strong,
+.ibRow small {
+  display: block;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.ibRow strong {
+  font-weight: 450;
+}
+.ibRow.unread strong {
+  font-weight: 750;
+}
+.ibRow small,
+.ibRow time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ibRow time {
+  text-align: right;
+}
+.ibRow input,
+.ibTools input {
+  min-width: 0;
+}
+.ibRow.unread {
+  box-shadow: inset 2px 0 var(--accent);
+}
+#ibReader {
+  scroll-margin-top: 10px;
+}
+#ibReader p {
+  white-space: pre-line;
+}
+#ibRepair {
+  margin: 9px;
+}
+.ibEmpty {
+  padding: 20px;
+  color: var(--muted);
+}
+@media (max-width: 700px) {
+  .ibShell {
+    grid-template-columns: 1fr;
+  }
+  .ibFacet {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    max-height: 28vh;
+  }
+  .ibRow time {
+    display: none;
+  }
+  .ibRow {
+    grid-template-columns: 18px 25px minmax(0, 1fr);
+  }
+  .ibList {
+    max-height: 53vh;
+  }
+}
+
+#ibFindSession,
+#ibYear,
+#ibTopic {
+  background: var(--panel2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px;
+}
+#ibFindSession {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 6px;
+}
+#ibReader {
+  margin: 0 10px 10px;
+}
+#ibScope {
+  font-size: 14px;
+}
+.ibRow button[data-open] small {
+  font-weight: 400;
+}
