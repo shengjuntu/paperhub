@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_not_exception_type, stop_after_attempt, wait_exponential
 
 from confgrab.fetch import FetchClient
 
@@ -18,7 +18,12 @@ class DownloadResult:
     nbytes: int
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8), reraise=True)
+class DownloadStopped(Exception):
+    """The caller wants to keep the partial file for a later resume."""
+
+
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8),
+       retry=retry_if_not_exception_type(DownloadStopped), reraise=True)
 def download_with_resume(client: FetchClient, url: str, out_path: str) -> DownloadResult:
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -50,8 +55,13 @@ def download_with_resume(client: FetchClient, url: str, out_path: str) -> Downlo
                 tag.write_text(validator)
             else:
                 tag.unlink(missing_ok=True)
-            for chunk in r.iter_content(262144):
+            progress = getattr(client, "progress", None)
+            if progress:
+                progress(offset, expected)
+            for chunk in r.iter_content(65536 if progress else 262144):
                 f.write(chunk)
+                if progress:
+                    progress(f.tell(), expected)
     size = part.stat().st_size
     if expected is not None and expected != size:
         raise ValueError(f"PDF 长度不完整 {size}/{expected}")

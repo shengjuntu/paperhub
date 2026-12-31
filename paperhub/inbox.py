@@ -116,6 +116,7 @@ def mount(app, db):
     @app.get("/v1/inbox")
     def inbox(
         year: int | None = None,
+        conference_job: int | None = None,
         session: str = "",
         q: str = "",
         view: Literal["all", "unread", "starred", "ready", "missing"] = "all",
@@ -157,6 +158,10 @@ def mount(app, db):
                 ]
             )
             clauses, args = [], []
+            if conference_job is not None:
+                clauses.append("""p.id IN (SELECT i.paper_id FROM harvest_items i JOIN jobs j ON j.id=i.job
+                    WHERE j.kind='collect_conference' AND i.job=? AND (?='' OR i.conf_session=?))""")
+                args.extend([conference_job,session,session])
             if year is not None:
                 clauses.append(
                     "EXISTS (SELECT 1 FROM inbox_conference e WHERE e.paper=p.id AND e.year=? AND (?='' OR e.session=?))"

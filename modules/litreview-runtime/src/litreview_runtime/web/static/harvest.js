@@ -2,14 +2,14 @@ const harvest = (() => {
   const el = id => document.getElementById(id);
   const listSize = 20, pageSize = 40;
   let selected = null, page = 0, runPage = 0, seedPage = 0, polling = false;
-  const status = {pending:'待处理',running:'运行中',done:'已处理',success:'完成',partial:'部分成功',failed:'失败',
+  const status = {paused:'已暂停',pending:'待处理',running:'运行中',done:'已处理',success:'完成',partial:'部分成功',failed:'失败',
     missing:'缺 PDF',not_requested:'未请求',ready:'已下载',local:'本地文件',no_url:'来源无链接',inserted:'新增',updated:'更新',
     superseded:'已由更新批次接管',unchanged:'无变化',cached:'复用托管文件',out_of_scope:'范围外'};
   const name = x => status[x] || x || '';
   function scope(p) {
     if (p.source==='adopt') return '补托管已有 PDF';
     if (p.source==='arxiv') return 'arXiv · '+p.category+' · '+p.first+' 至 '+p.last;
-    if (p.source==='conference') return p.venue.toUpperCase()+' '+p.year;
+    if (p.source==='conference') return (p.name||p.venue.toUpperCase())+' '+p.year;
     if (p.source==='inbox_pdf') return '补缺 PDF · Interspeech '+p.year+' '+(p.session||'');
     if (p.source==='zotero') return 'Zotero · '+p.library_type+'/'+p.library_id+'/'+p.collection;
     return '本地 · '+p.root;
@@ -25,7 +25,10 @@ const harvest = (() => {
   }
   function sourceChanged() {
     document.querySelectorAll('[data-source]').forEach(e=>e.style.display=e.dataset.source.split(' ').includes(el('hSource').value)?'':'none');
-    el('acceptedOption').hidden=!['iclr','neurips'].includes(el('cgVenue').value);
+    el('acceptedOption').hidden=el('cgVenue').selectedOptions[0]?.dataset.platform!=='openreview';
+    el('cgYear').required=el('hSource').value==='conference';
+    el('cgYear').disabled=el('hSource').value!=='conference';
+    el('harvestForm').classList.toggle('conference',el('hSource').value==='conference');
   }
   async function detail(){
     if (selected===null) return;
@@ -61,6 +64,7 @@ const harvest = (() => {
   }
   async function submit(p){
     const j=await postJSON('/v1/harvest/jobs',p);
+    if(p.source==='conference'){await conferencePage.select(j.job_id);return j.job_id;}
     runPage=0;await select(j.job_id);await runs();return j.job_id;
   }
   async function schedules(){
@@ -98,5 +102,5 @@ const harvest = (() => {
   setInterval(async()=>{if(!polling && !document.hidden && el('tab-jobs').classList.contains('active')){
     polling=true;try{await Promise.all([runs(),detail()])}catch(e){el('hProgress').textContent=e.message}finally{polling=false}
   }},2500);
-  return {submit};
+  return {submit,fields,sourceChanged};
 })();

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperhub"
-version = "0.10.0"
+version = "0.11.0"
 description = "PaperHub local paper collection, discovery and review workspace"
 requires-python = ">=3.10"
 dependencies = [
@@ -21,6 +21,10 @@ dependencies = [
   "threadpoolctl>=3.1",
   "PyMuPDF==1.26.6",
   "requests>=2.28.0",
+  "openpyxl>=3.1.5,<4",
+  "defusedxml>=0.7.1",
+  "bibtexparser>=1.4.3,<2",
+  "rispy>=0.9,<1",
 ]
 
 [project.optional-dependencies]

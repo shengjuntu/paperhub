@@ -1,15 +1,20 @@
 <section id="tab-conf" class="tab">
-  <div class="section-head"><h2>论文采集</h2></div>
-  <section class="card">
-    <form id="harvestForm">
-      <div class="row wrap"><label>来源 <select id="hSource">
+  <div class="cfHead">
+    <div class="cfFlex"><h2>论文采集</h2><select aria-label="采集来源" id="hSource">
         <option value="conference">会议论文</option><option value="arxiv">arXiv</option>
-        <option value="local" selected>本地目录</option><option value="zotero">Zotero 收藏夹</option>
-      </select></label></div>
-      <div class="row wrap" data-source="conference">
-        <label>会议 <select id="cgVenue"><option>interspeech</option><option>iclr</option><option>neurips</option><option>acl</option><option>emnlp</option><option>naacl</option></select></label>
-        <label>年份 <input id="cgYear" type="number" min="1950" max="2200"></label>
-        <label class="check" id="acceptedOption"><input id="confAccepted" type="checkbox">仅录用（OpenReview）</label>
+        <option value="local">本地目录</option><option value="zotero">Zotero 收藏夹</option>
+    </select></div>
+    <div class="cfFlex" data-source="conference">
+      <button class="ghost" id="cfAdd">＋ 添加会议</button>
+      <button class="ghost" id="cfImport"><svg viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M4 14v6h16v-6"/></svg>导入清单</button>
+    </div>
+  </div>
+  <section class="card" id="cfLaunch">
+    <form id="harvestForm">
+      <div class="cfFlex" data-source="conference">
+        <label>会议<select id="cgVenue"><option value="interspeech">Interspeech</option></select></label>
+        <label>年份<input id="cgYear" type="number" min="1950" max="2200"></label>
+        <label class="check" id="acceptedOption"><input id="confAccepted" type="checkbox">仅录用</label>
       </div>
       <div class="row wrap" data-source="arxiv">
         <label>分类 <input id="hCategory" value="cs.SD"></label>
@@ -27,18 +32,84 @@
         <label>库编号 <input id="hZLib" inputmode="numeric"></label>
         <label>收藏夹 key <input id="hZKey" maxlength="8" placeholder="8 位字符"></label>
       </div><p class="hint">读取所选收藏夹的直属条目。私有库使用服务端环境变量 PAPERHUB_ZOTERO_API_KEY。</p></div>
-      <div class="row" data-source="conference arxiv"><label class="check"><input id="hPDF" type="checkbox">同时下载 PDF</label></div>
-      <div class="row wrap"><button type="submit">立即采集</button>
+      <div class="cfFlex" data-source="conference arxiv"><label class="check"><input id="hPDF" type="checkbox">同时下载 PDF</label></div>
+      <div class="cfFlex"><button type="button" class="ghost" id="cfPreview" data-source="conference">预览</button><button type="submit" id="cfStart">开始采集</button></div>
+      <details id="cfPlan"><summary>定时采集</summary><div class="cfFlex">
         <label>每隔 <input id="hHours" type="number" min="1" max="720" value="24" style="width:5em"> 小时</label>
         <button type="button" id="hSchedule" class="ghost">创建定时计划</button></div>
+        <div id="hSchedules"></div>
+      </details>
     </form>
     <div data-source="arxiv">
       <button type="button" class="ghost" id="hCoverage">核对所选日期的题录覆盖</button>
       <div id="hCoverageResult" role="status"></div>
     </div>
   </section>
-  <section class="card"><h3>定时采集</h3><div id="hSchedules"></div></section>
-  <details class="card"><summary>Zotero 兴趣种子</summary>
+  <section id="cfArea" data-source="conference">
+    <div role="status" id="cfMsg" hidden></div>
+    <div id="cfEmpty" class="card" hidden>
+      <svg viewBox="0 0 156 104" aria-hidden="true">
+        <circle cx="78" cy="52" r="49" fill="#e7f4ef"/><path fill="#c4e5dc" d="M29 30h39l10 11h48v46H29z"/>
+        <path d="M47 69V15h49l14 14v40z" fill="white" stroke="#399983" stroke-width="2"/>
+        <path d="M96 15v14h14M59 34h27M59 43h39M59 52h32" fill="none" stroke="#399983" stroke-width="2.5"/>
+        <path d="M25 56h48l9 7h48l-8 25H33z" fill="#137c6f"/><path d="M69 74h19" stroke="white" stroke-width="3"/>
+      </svg>
+      <h3>在这里跟踪每一届会议</h3>
+      <p>选好会议和年份后，先预览题录，再开始采集。</p>
+      <p>已有论文清单？可以直接导入 CSV、Excel、BibTeX、RIS、JSON 或 PDF 链接。</p>
+    </div>
+    <div id="cfBoard" hidden>
+      <aside class="card" id="cfSide">
+        <div class="cfFlex"><h3>会议记录</h3><span id="cfCount"></span></div>
+        <input type="search" id="cfFind" aria-label="查找会议记录" placeholder="搜索会议或年份">
+        <div id="cfEditions"></div>
+      </aside>
+      <div class="cfMain">
+        <section class="card" id="cfOverview">
+          <div class="cfHead">
+            <div><div class="cfFlex"><h3 id="cfTitle"></h3><span id="cfStatus"></span></div><p id="cfSource"></p></div>
+            <div id="cfButtons" class="cfFlex"></div>
+          </div>
+          <div id="cfMeters"></div>
+          <div id="cfLive"></div>
+        </section>
+        <section class="card" id="cfPapers">
+          <div class="cfHead">
+            <div id="cfFilters" class="cfFlex" aria-label="论文状态"></div>
+            <select id="cfSession" aria-label="选择分会场" hidden></select>
+          </div>
+          <div id="cfRows"></div>
+          <div id="cfPager" class="cfFlex"><span id="cfPage"></span><button class="ghost small" id="cfPrev">上一页</button><button class="ghost small" id="cfNext">下一页</button></div>
+        </section>
+      </div>
+    </div>
+  </section>
+  <dialog id="cfModal" aria-labelledby="cfHeading">
+    <div class="cfHead"><h3 id="cfHeading"></h3><button class="ghost" id="cfClose" aria-label="关闭">×</button></div>
+    <form id="cfVenueForm" hidden>
+      <label>会议名称<input id="cfName" maxlength="80" placeholder="例如 AISTATS" required></label>
+      <label>来源平台<select id="cfPlatform"><option value="openreview">OpenReview</option><option value="acl">ACL Anthology</option></select></label>
+      <label><span id="cfPrompt">OpenReview Venue ID</span><input id="cfCode" required maxlength="200"></label>
+      <p id="cfHelp"></p>
+      <p>其他平台可直接使用 <button class="ghost small" id="cfToList" type="button">导入清单</button></p>
+      <div class="cfFoot"><button>保存并选用</button></div>
+    </form>
+    <form id="cfListForm" hidden>
+      <div class="cfFlex"><label>会议或论文集名称<input id="cfListName" list="cfKnown" placeholder="例如 ICASSP" maxlength="80" required></label>
+        <datalist id="cfKnown"></datalist>
+        <label>年份<input id="cfListYear" type="number" min="1950" max="2200" required></label></div>
+      <p>同名同年清单将合并，建议使用稳定的 paper_id。不会移除之前导入的论文。</p>
+      <label>论文清单<input type="file" id="cfFile" accept=".csv,.tsv,.xlsx,.bib,.bibtex,.ris,.json,.txt" required></label>
+      <p>CSV、TSV、Excel 首表、BibTeX、RIS、JSON 或 TXT（每行一条 PDF 直链）。最大 16 MB，文本使用 UTF-8。</p>
+      <p><a id="cfSample" download="paperhub-papers.csv">下载 CSV 模板</a>　标题或 PDF 直链至少填一项。</p>
+      <label class="check"><input id="cfDownload" type="checkbox">同时下载有权访问的公开 PDF</label>
+      <div id="cfInspection"></div>
+      <div class="cfFoot"><button id="cfSubmitList">预览清单</button></div>
+    </form>
+    <div id="cfSamplePane" hidden></div>
+    <div id="cfProblem" role="alert"></div>
+  </dialog>
+  <details data-source="zotero" class="card"><summary>Zotero 兴趣种子</summary>
     <button id="hLoadSeeds">查看已同步条目</button><div id="hSeeds"></div>
     <button id="seedPrev">上一页</button><button id="seedNext">下一页</button></details>
 </section>

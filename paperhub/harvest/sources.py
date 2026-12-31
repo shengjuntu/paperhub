@@ -17,19 +17,44 @@ def collection_scope(p):
     return f"{p['library_type']}/{p['library_id']}/collections/{p['collection']}"
 
 
+class CustomOpenReview(ICLROpenReviewAdapter):
+    def __init__(self, client, p):
+        super().__init__(client, accepted_only=p["accepted_only"])
+        self.venue = p["name"]
+        self.template = p["code"]
+        self.slug = p["venue"]
+
+    def venue_id(self, year):
+        return self.template.replace("{year}", str(year))
+
+    def _note_to_record(self, note, *, year):
+        record = super()._note_to_record(note, year=year, venue=self.slug)
+        record.booktitle = self.venue
+        record.extra["openreview_venueid"] = self.venue_id(year)
+        return record
+
+
 def adapter_for(p, client):
     venue = p["venue"]
+    if p.get("platform") == "openreview":
+        return CustomOpenReview(client, p)
+    if p.get("platform") == "acl":
+        return ACLAnthologyAdapter(client, venue=p["code"])
     if venue in ("acl", "naacl", "emnlp"):
         return ACLAnthologyAdapter(client, venue=venue.upper())
     if venue == "interspeech":
         return InterspeechAdapter(client)
+    if venue not in ("iclr", "neurips"):
+        raise ValueError("不支持的会议来源")
     cls = ICLROpenReviewAdapter if venue == "iclr" else NeurIPSOpenReviewAdapter
     return cls(client, accepted_only=p.get("accepted_only", False))
 
 
 def zotero_get(session, url, headers, params):
     for attempt in range(3):
-        r = session.get(url, headers=headers, params=params, timeout=30, allow_redirects=False)
+        r = session.get(
+            url, headers=headers, params=params, timeout=30, allow_redirects=False
+        )
         if r.status_code not in (429, 503) or attempt == 2:
             r.raise_for_status()
             if r.status_code not in (200, 304):
@@ -55,7 +80,10 @@ def zotero_pages(p, previous, info):
     with requests.Session() as session:
         while True:
             r = zotero_get(
-                session, url, headers, {"limit": 100, "start": start, "sort": "dateAdded", "direction": "asc"}
+                session,
+                url,
+                headers,
+                {"limit": 100, "start": start, "sort": "dateAdded", "direction": "asc"},
             )
             if r.status_code == 304:
                 if start or previous is None:
@@ -85,7 +113,9 @@ def zotero_pages(p, previous, info):
                 info["total"] = int(total)
             if total is not None and start < int(total) and not items:
                 raise ValueError("收藏夹分页提前结束")
-            if (total is not None and start >= int(total)) or (total is None and len(items) < 100):
+            if (total is not None and start >= int(total)) or (
+                total is None and len(items) < 100
+            ):
                 return
             if rest := r.headers.get("Backoff"):
                 time.sleep(int(rest))
@@ -111,7 +141,8 @@ def discover(p, info, previous=None):
             dirs[:] = [
                 d
                 for d in dirs
-                if os.path.normcase((Path(directory) / d).relative_to(root).as_posix()) not in excluded
+                if os.path.normcase((Path(directory) / d).relative_to(root).as_posix())
+                not in excluded
                 and not (Path(directory) / d).is_symlink()
                 and not getattr((Path(directory) / d), "is_junction", lambda: False)()
                 and (Path(directory) / d).resolve().is_relative_to(root)
@@ -122,7 +153,11 @@ def discover(p, info, previous=None):
                 dirs.clear()
             for name in files:
                 path = Path(directory) / name
-                if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(root):
+                if (
+                    path.is_symlink()
+                    or not path.is_file()
+                    or not path.resolve().is_relative_to(root)
+                ):
                     continue
                 if p.get("pdf_only") and path.suffix.lower() != ".pdf":
                     continue
@@ -131,7 +166,10 @@ def discover(p, info, previous=None):
     elif source == "conference":
         client = FetchClient()
         try:
-            for record in adapter_for(p, client).iter_papers(p["year"]):
+            adapter = adapter_for(p, client)
+            if isinstance(adapter, ACLAnthologyAdapter):
+                adapter.staged = info.get("staged", {})
+            for record in adapter.iter_papers(p["year"]):
                 yield record.paper_id, record.title or record.paper_id, record.to_dict()
         finally:
             client.session.close()

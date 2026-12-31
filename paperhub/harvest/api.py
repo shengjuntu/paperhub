@@ -16,12 +16,19 @@ class Schedule(BaseModel):
 
 def mount(app, db):
     store.init(db)
+    from . import conference_api, conferences
+
+    conference_api.mount(app, db)
     from paperhub.supervise import supervise
-    supervise(app,db,"paperhub.harvest.worker")
+
+    supervise(app, db, "paperhub.harvest.worker")
 
     @app.post("/v1/harvest/jobs", status_code=202)
     def submit(request: Request):
-        return {"job_id": store.submit(db, request)}
+        try:
+            return {"job_id": store.submit(db, request)}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/v1/harvest/jobs")
     def runs(limit: int = Query(30, ge=1, le=200), offset: int = Query(0, ge=0)):
@@ -29,7 +36,10 @@ def mount(app, db):
 
     @app.get("/v1/harvest/jobs/{jid}")
     def detail(
-        jid: int, state: str | None = None, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)
+        jid: int,
+        state: str | None = None,
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
     ):
         runs = store.jobs(db, jid)
         if not runs:
@@ -37,7 +47,8 @@ def mount(app, db):
         with db.connect() as c:
             args = (jid, state, state)
             total = c.execute(
-                "SELECT count(*) FROM harvest_items WHERE job=? AND (? IS NULL OR state=?)", args
+                "SELECT count(*) FROM harvest_items WHERE job=? AND (? IS NULL OR state=?)",
+                args,
             ).fetchone()[0]
             rows = c.execute(
                 """SELECT key,title,state,pdf,action,paper_id,error FROM harvest_items
@@ -61,10 +72,15 @@ def mount(app, db):
         return store.arxiv_coverage(db, category, first, last)
 
     @app.get("/v1/harvest/seeds")
-    def seeds(scope: str | None = None, limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0)):
+    def seeds(
+        scope: str | None = None,
+        limit: int = Query(50, ge=1, le=200),
+        offset: int = Query(0, ge=0),
+    ):
         with db.connect() as c:
             total = c.execute(
-                "SELECT count(*) FROM zotero_seeds WHERE (? IS NULL OR scope=?)", (scope, scope)
+                "SELECT count(*) FROM zotero_seeds WHERE (? IS NULL OR scope=?)",
+                (scope, scope),
             ).fetchone()[0]
             rows = c.execute(
                 """SELECT s.*,p.title FROM zotero_seeds s JOIN papers p ON p.id=s.paper_id
@@ -76,9 +92,15 @@ def mount(app, db):
     @app.post("/v1/harvest/schedules", status_code=201)
     def add(data: Schedule):
         with db.connect() as c:
+            params = data.request.params()
+            if data.request.source == "conference":
+                try:
+                    params = conferences.resolve(c, params)
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from exc
             sid = c.execute(
                 "INSERT INTO harvest_schedules(params,hours,next_due) VALUES(?,?,?)",
-                (json.dumps(data.request.params()), data.hours, int(time.time())),
+                (json.dumps(params), data.hours, int(time.time())),
             ).lastrowid
         return {"id": sid}
 
@@ -95,6 +117,8 @@ def mount(app, db):
     @app.delete("/v1/harvest/schedules/{sid}")
     def remove(sid: int):
         with db.connect() as c:
-            if not c.execute("DELETE FROM harvest_schedules WHERE id=?", (sid,)).rowcount:
+            if not c.execute(
+                "DELETE FROM harvest_schedules WHERE id=?", (sid,)
+            ).rowcount:
                 raise HTTPException(404, "计划不存在")
         return {"id": sid}

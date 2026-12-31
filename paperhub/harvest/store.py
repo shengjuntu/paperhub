@@ -6,6 +6,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Literal
 
 from litreview_runtime.db import utc_now
+from . import conferences
 from paperhub.vault import catalog
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -16,7 +17,10 @@ class Request(BaseModel):
     category: str = Field(default="cs.SD", pattern=r"^[A-Za-z][A-Za-z0-9.-]*$")
     first: date | None = None
     last: date | None = None
-    venue: Literal["interspeech", "acl", "naacl", "emnlp", "iclr", "neurips"] = "interspeech"
+    venue: str = Field(
+        default="interspeech",
+        pattern=r"^(interspeech|acl|naacl|emnlp|iclr|neurips|custom-[0-9a-f]{20})$",
+    )
     year: int = Field(default=2026, ge=1950, le=2200)
     accepted_only: bool = False
     download_pdf: bool = False
@@ -30,11 +34,15 @@ class Request(BaseModel):
 
     @model_validator(mode="after")
     def check(self):
-        if self.source == "arxiv" and (not self.first or not self.last or self.first > self.last):
+        if self.source == "arxiv" and (
+            not self.first or not self.last or self.first > self.last
+        ):
             raise ValueError("请填写有效的 arXiv 起止日期（UTC）")
         if self.source == "local" and not self.root.strip():
             raise ValueError("需要扫描目录")
-        if self.source == "zotero" and (not self.library_id or len(self.collection) != 8):
+        if self.source == "zotero" and (
+            not self.library_id or len(self.collection) != 8
+        ):
             raise ValueError("需要 Zotero 库编号和 8 位收藏夹 key")
         return self
 
@@ -80,9 +88,17 @@ def init(db):
 
         init_inbox(c)
     catalog.init(db)
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        conferences.init(db, c)
 
 
 def enqueue(c, params):
+    if params["source"] == "conference":
+        params = conferences.resolve(c, params)
+        active = conferences.edition(c, params, active=True)
+        if active:
+            return active["id"]
     params = catalog.register(c, params)
     body = json.dumps(params, sort_keys=True, ensure_ascii=False)
     row = c.execute(
@@ -97,7 +113,9 @@ def enqueue(c, params):
         ("collect_" + params["source"], body, utc_now()),
     ).lastrowid
     c.execute("INSERT INTO harvest_runs(id) VALUES(?)", (jid,))
-    c.execute("INSERT INTO vault_runs(job,source) VALUES(?,?)", (jid, params.get("source_id")))
+    c.execute(
+        "INSERT INTO vault_runs(job,source) VALUES(?,?)", (jid, params.get("source_id"))
+    )
     return jid
 
 
@@ -128,7 +146,9 @@ def tick(db, now=None):
                     )
                     continue
             if p["source"] == "arxiv":
-                yesterday = datetime.fromtimestamp(now, timezone.utc).date() - timedelta(days=1)
+                yesterday = datetime.fromtimestamp(
+                    now, timezone.utc
+                ).date() - timedelta(days=1)
                 first = date.fromisoformat(p["first"])
                 if first <= yesterday:
                     end = min(first + timedelta(days=6), yesterday)
@@ -149,16 +169,24 @@ def retry(db, jid):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         run = c.execute(
-            "SELECT j.status,h.enumerated FROM jobs j JOIN harvest_runs h ON h.id=j.id WHERE j.id=?", (jid,)
+            "SELECT j.status,h.enumerated,j.kind,j.input_json FROM jobs j JOIN harvest_runs h ON h.id=j.id WHERE j.id=?",
+            (jid,),
         ).fetchone()
         if not run or run["status"] not in ("partial", "failed"):
             raise ValueError("只可重试失败或部分成功的采集任务")
+        if run["kind"] == "collect_conference" and conferences.edition(
+            c, json.loads(run["input_json"]), active=True
+        ):
+            raise ValueError("同一会议已有任务")
         c.execute(
             "UPDATE harvest_items SET state='pending',error=NULL,pdf=CASE WHEN pdf='failed' THEN 'pending' ELSE pdf END WHERE job=? AND state='failed'",
             (jid,),
         )
         c.execute("UPDATE harvest_runs SET attempt=attempt+1 WHERE id=?", (jid,))
-        c.execute("UPDATE jobs SET status='pending',error_msg=NULL,finished_at=NULL WHERE id=?", (jid,))
+        c.execute(
+            "UPDATE jobs SET status='pending',error_msg=NULL,finished_at=NULL WHERE id=?",
+            (jid,),
+        )
 
 
 def jobs(db, jid=None, limit=50, offset=0):
@@ -175,7 +203,10 @@ def jobs(db, jid=None, limit=50, offset=0):
             d = dict(r)
             d["params"] = json.loads(d.pop("input_json"))
             counts = dict(
-                c.execute("SELECT state,count(*) FROM harvest_items WHERE job=? GROUP BY state", (r["id"],))
+                c.execute(
+                    "SELECT state,count(*) FROM harvest_items WHERE job=? GROUP BY state",
+                    (r["id"],),
+                )
             )
             skipped = d["skipped_pdf"]
             summary = json.loads(d.pop("result_json") or "{}")
@@ -213,7 +244,10 @@ def arxiv_coverage(db, category, first, last):
                 intervals.append([low, high])
 
     def interval(a, b):
-        return {"first": date.fromordinal(a).isoformat(), "last": date.fromordinal(b).isoformat()}
+        return {
+            "first": date.fromordinal(a).isoformat(),
+            "last": date.fromordinal(b).isoformat(),
+        }
 
     gaps = []
     cursor = first.toordinal()
@@ -223,4 +257,8 @@ def arxiv_coverage(db, category, first, last):
         cursor = high + 1
     if cursor <= last.toordinal():
         gaps.append(interval(cursor, last.toordinal()))
-    return {"category": category, "covered": [interval(*i) for i in intervals], "missing": gaps}
+    return {
+        "category": category,
+        "covered": [interval(*i) for i in intervals],
+        "missing": gaps,
+    }

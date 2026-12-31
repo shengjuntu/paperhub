@@ -57,7 +57,7 @@ def run(root):
                 if time.monotonic() > deadline:
                     raise
                 time.sleep(0.3)
-        assert b"0.10.0" in html
+        assert b"0.11.0" in html
         assert not api("/v1/hub/clusters")["clusters"] and not api("/v1/hub/timeline")["total"]
         second = root / "归档"
         second.mkdir()

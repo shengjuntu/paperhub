@@ -63,6 +63,7 @@ class ACLAnthologyAdapter:
     def __init__(self, client: FetchClient, venue: str = "ACL"):
         self.client = client
         self.venue = venue.upper()
+        self.staged = {}
 
     def iter_papers(self, year: int) -> Iterable[PaperRecord]:
         # Enumerate event pages first
@@ -73,7 +74,8 @@ class ACLAnthologyAdapter:
 
             for paper_url in self._iter_paper_urls_from_event(ev_url):
                 try:
-                    rec = self._parse_paper_detail(paper_url)
+                    cached = self.staged.get(_paper_id_from_url(paper_url))
+                    rec = PaperRecord(**cached) if cached else self._parse_paper_detail(paper_url)
                     # Filter by year if requested
                     if year and year > 0 and rec.year != year:
                         continue

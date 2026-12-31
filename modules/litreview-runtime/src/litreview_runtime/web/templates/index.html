@@ -4,12 +4,13 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PaperHub · 论文库</title>
-  <link rel="stylesheet" href="/static/style.css?v=0100" />
-{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=0100" />{% endif %}
-  <link rel="stylesheet" href="/static/workspace.css?v=0100" />
-  <link rel="stylesheet" href="/static/vault.css?v=0100" />
-  <link rel="stylesheet" href="/static/recovery.css?v=0100" />
-  <link rel="stylesheet" href="/static/reading.css?v=0100" />
+  <link rel="stylesheet" href="/static/style.css?v=0110" />
+{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=0110" />{% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v=0110" />
+  <link rel="stylesheet" href="/static/vault.css?v=0110" />
+  <link rel="stylesheet" href="/static/recovery.css?v=0110" />
+  <link rel="stylesheet" href="/static/reading.css?v=0110" />
+  <link rel="stylesheet" href="/static/conferences.css?v=0110" />
 </head>
 <body>
   <svg class="glyphs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -50,7 +51,7 @@
           <button class="nav" data-tab="index">索引管理</button>
           <button class="nav" data-tab="jobs">任务中心</button>
           <button class="nav" data-tab="env">运行环境</button>
-          <div class="version">PaperHub · v0.10.0</div>
+          <div class="version">PaperHub · v0.11.0</div>
         </div>
       </details>
     </nav>
@@ -278,7 +279,7 @@
     </section>
   </main>
   <script>window.hasLiteParse = {{ "true" if request.app.state.has_liteparse else "false" }}; window.INITIAL_PAPER_ID = {{ paper_id | default('null') }};</script>
-  <script src="/static/app.js?v=0100"></script><script src="/static/library.js?v=0100"></script>
-{% if request.app.state.paperhub_harvest %}<script src="/static/recovery.js?v=0100"></script><script src="/static/vault.js?v=0100"></script><script src="/static/harvest.js?v=0100"></script><script src="/static/discovery.js?v=0100"></script><script src="/static/reviews.js?v=0100"></script><script src="/static/training.js?v=0100"></script><script src="/static/inbox.js?v=0100"></script>{% endif %}
+  <script src="/static/app.js?v=0110"></script><script src="/static/library.js?v=0110"></script>
+{% if request.app.state.paperhub_harvest %}<script src="/static/recovery.js?v=0110"></script><script src="/static/vault.js?v=0110"></script><script src="/static/harvest.js?v=0110"></script><script src="/static/conferences.js?v=0110"></script><script src="/static/discovery.js?v=0110"></script><script src="/static/reviews.js?v=0110"></script><script src="/static/training.js?v=0110"></script><script src="/static/inbox.js?v=0110"></script>{% endif %}
 </body>
 </html>

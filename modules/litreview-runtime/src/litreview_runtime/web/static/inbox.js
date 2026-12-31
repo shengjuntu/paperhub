@@ -14,6 +14,17 @@
   const selected = new Set(), expanded = new Set();
   const pageState = { view:"all", year:"", session:"", q:"", period:"", basis:"auto",
     tz:Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC", page:1 };
+  let conferenceName="";
+  function clearConference(){
+    delete pageState.conference_job;
+    conferenceName="";
+  }
+  document.addEventListener("conference-read",e=>{
+    Object.assign(pageState,{conference_job:e.detail.job,session:e.detail.session,view:"all",year:"",period:"",q:""});
+    conferenceName=e.detail.name;
+    $("ibQuery").value=$("ibFindSession").value="";
+    $("ibPDF").value="all";reset();showTab("inbox");
+  });
   const now = new Date();
   const localDay = d => [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
   const ago = n => localDay(new Date(now.getFullYear(),now.getMonth(),now.getDate()-n));
@@ -101,7 +112,7 @@
     $("ibRepair").hidden=!pageState.year;
     $("ibScope").textContent=pageState.view==="all"?"收件箱":views[pageState.view];
     $("ibCount").textContent=data.total.toLocaleString()+" 篇";
-    const filters=[pageState.period&&label(pageState.period),pageState.year&&"Interspeech "+pageState.year,pageState.session,pageState.q].filter(Boolean);
+    const filters=[conferenceName,pageState.period&&label(pageState.period),pageState.year&&"Interspeech "+pageState.year,pageState.session,pageState.q].filter(Boolean);
     $("ibCriteria").innerHTML=filters.length?'<button title="清除筛选">'+esc(filters.join(" · "))+' ×</button>':"";
     const scroll=$("ibList").scrollTop;
     $("ibList").innerHTML=data.items.map(x=>{
@@ -326,6 +337,7 @@
     else await openReader(+t.dataset.paper);
   });
   function clear(){
+    clearConference();
     Object.assign(pageState,{view:"all",session:"",year:"",period:"",q:""});
     $("ibQuery").value=$("ibFindSession").value="";
     $("ibPDF").value="all";reset();return refresh();
@@ -345,6 +357,7 @@
   $("ibBasis").onchange=safe(()=>{pageState.basis=$("ibBasis").value;return $("ibReset").onclick();});
   $("ibPDF").onchange=safe(()=>{pageState.view=$("ibPDF").value;reset();return refresh();});
   $("ibYear").onchange=safe(()=>{
+    clearConference();
     pageState.year=$("ibYear").value;pageState.session="";$("ibFindSession").value="";
     reset();return refresh();
   });

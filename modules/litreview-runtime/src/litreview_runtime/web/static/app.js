@@ -334,12 +334,12 @@ async function loadRadar() {
 async function loadJobs(target='jobs', limit=50) {
   const jobs = await getJSON(`/v1/jobs?limit=${limit}`);
   const names={search_build:'更新全文索引',cluster_rebuild:'重新聚类',collect_local:'扫描论文目录',collect_adopt:'补托管已有 PDF',collect_arxiv:'采集 arXiv',collect_zotero:'同步收藏夹',collect_conference:'采集会议论文',radar_rank:'论文雷达排序'};
-  const states={success:'已完成',running:'进行中',pending:'等待中',partial:'部分完成',failed:'失败'};
+  const states={paused:'已暂停',success:'已完成',running:'进行中',pending:'等待中',partial:'部分完成',failed:'失败'};
   const html=(jobs.items||[]).map(j=>{
     const r=j.result||{};
     const stamp=(j.created_at||'').slice(0,16).replace('T',' ');
     const msg=[states[j.status]||j.status];
-    if(j.status==='running')msg.push(Math.round((j.progress||0)*100)+'%');
+    if(j.status==='running'&&j.kind!=='collect_conference')msg.push(Math.round((j.progress||0)*100)+'%');
     if(r.found!=null)msg.push('发现 '+r.found+' 条');
     if(r.documents!=null)msg.push(r.documents+' 篇',r.clusters+' 个分组');
     if(r.index_job)msg.push('索引任务 #'+r.index_job);

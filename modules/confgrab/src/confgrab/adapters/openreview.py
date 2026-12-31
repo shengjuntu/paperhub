@@ -56,8 +56,11 @@ class OpenReviewAdapter:
             elif len(notes) < 1000 or count is not None:
                 return
 
+    def venue_id(self, year):
+        return f"{self.venue}.cc/{year}/{self.track}"
+
     def year_notes(self, year):
-        venue_id = f"{self.venue}.cc/{year}/{self.track}"
+        venue_id = self.venue_id(year)
         for version in (2, 1):
             endpoint = (
                 "https://api2.openreview.net/notes" if version == 2 else "https://api.openreview.net/notes"

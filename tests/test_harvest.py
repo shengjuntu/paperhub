@@ -73,7 +73,7 @@ def test_conference_metadata_then_files_and_selective_retry(db, monkeypatch):
         calls.append(url.rsplit("/", 1)[1])
         if calls == ["first", "second"]:
             raise OSError("network interrupted")
-        data = b"%PDF-1.4 test"
+        data = b"%PDF-1.4 test\n%%EOF"
         Path(target).parent.mkdir(parents=True, exist_ok=True)
         Path(target).write_bytes(data)
         return downloader.DownloadResult(target, sha256(data).hexdigest(), len(data))

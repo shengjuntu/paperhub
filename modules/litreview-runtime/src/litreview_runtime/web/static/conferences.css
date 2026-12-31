@@ -1,0 +1,125 @@
+/* Collection view. Scope overrides so the library and reader keep their own density. */
+#tab-conf{--cf-border:1px solid var(--hair);color:var(--ink);font-variant-numeric:tabular-nums}
+#tab-conf h2,#tab-conf h3{margin:0}
+#tab-conf h2{font-size:23px;letter-spacing:.02em}
+#tab-conf h3{font-size:17px}
+#tab-conf :is(button,input,select){font-size:14px}
+#tab-conf button{font-weight:550}
+#tab-conf :is(input[type=checkbox],progress){accent-color:var(--jade)}
+#tab-conf input[type=checkbox]{width:16px;height:16px;margin:0}
+#tab-conf .cfHead,#tab-conf .cfFlex,#tab-conf .cfFoot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+#tab-conf .cfHead{justify-content:space-between;gap:15px;margin-bottom:18px}
+#tab-conf>.cfHead .cfFlex:first-child{gap:18px}
+#tab-conf #hSource{font-weight:600;color:var(--jade);padding-block:7px}
+#cfImport svg{width:17px;height:17px;vertical-align:-3px;margin-right:6px;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+#tab-conf #cfLaunch{padding:16px 20px}
+#tab-conf #harvestForm.conference{display:flex;align-items:center;flex-wrap:wrap;gap:14px 24px}
+#tab-conf .conference>.cfFlex:first-child label{display:flex;align-items:center;gap:9px}
+#tab-conf .conference .cfFlex{gap:18px}
+#tab-conf #cgVenue{min-width:160px;max-width:min(220px,57vw);font-weight:550}
+#tab-conf #cfStart{padding-inline:22px}
+#tab-conf .conference>.cfFlex:has(#cfStart){margin-left:auto;gap:9px}
+#tab-conf .check{color:#3c535d;cursor:pointer}
+#cfPlan summary{font-size:13px;color:var(--quiet);white-space:nowrap}
+#cfPlan[open]{flex-basis:100%;border-top:var(--cf-border);padding-top:10px}
+#cfPlan .cfFlex{margin:12px 0}
+#cfPlan:not(.conference #cfPlan){margin-top:12px}
+#cfEmpty{text-align:center;padding:70px 18px 84px}
+#cfEmpty svg{width:147px;display:block;margin:0 auto 21px}
+#tab-conf #cfEmpty h3{font-size:19px;margin-bottom:10px}
+#cfEmpty p{font-size:14px}
+#cfBoard{display:grid;grid-template-columns:clamp(235px,21%,300px) minmax(0,1fr);gap:18px;align-items:start}
+#cfSide{padding:18px 12px 12px;position:sticky;top:calc(var(--bar) + 15px)}
+#cfSide>.cfFlex{justify-content:space-between;padding:0 6px}
+#cfCount{background:#edf4f2;padding:1px 9px;font-size:12px;color:var(--jade);border-radius:14px}
+#tab-conf #cfFind{display:block;width:calc(100% - 12px);padding:8px 10px;margin:13px 6px;background:#f8fafa;font-size:13px}
+#cfEditions{overflow:auto;max-height:calc(100dvh - 235px)}
+#tab-conf #cfEditions button.ghost{width:100%;text-align:left;display:grid;gap:6px;padding:13px 12px;color:var(--ink);background:transparent;border:1px solid transparent}
+#tab-conf #cfEditions button:hover{background:#f4f8f7}
+#tab-conf #cfEditions button[aria-pressed=true]{background:#e7f4ef;color:#076b5e;border-color:#c9e6dc}
+#cfEditions span,#cfSource{font-size:12px;color:#5e737d;font-weight:400}
+#cfEditions strong{font-size:15px;font-weight:620}
+#cfEditions i{display:inline-block;vertical-align:1px;width:7px;height:7px;border-radius:50%;margin-right:6px;background:var(--dot)}
+#cfBoard [data-state]{--dot:#708994;--fill:#edf3f5;--tone:#485f6a}
+#cfBoard [data-state=success]{--dot:#199279;--fill:#e6f5ee;--tone:#10705e}
+#cfBoard [data-state=running]{--dot:#317cc6;--fill:#eaf3ff;--tone:#2268ac}
+#cfBoard :is([data-state=partial],[data-state=paused]){--dot:#d48d26;--fill:#fff4df;--tone:#926008}
+#cfBoard [data-state=failed]{--dot:#c04a42;--fill:#ffefed;--tone:#a8322a}
+.cfMain{min-width:0}
+#cfOverview{padding:21px 23px}
+#tab-conf #cfTitle{font-size:21px;line-height:1.3}
+#cfStatus{background:var(--fill);color:var(--tone);padding:3px 9px;font-size:12px;border-radius:6px;font-weight:550}
+#cfMeters{display:grid;grid-template-columns:repeat(4,1fr);gap:3%;padding:16px 0;border-top:var(--cf-border)}
+#cfMeters>div{min-width:0}
+#cfMeters strong{display:block;color:var(--ink);font:650 26px/1.3 system-ui,sans-serif;letter-spacing:-.5px;margin-top:5px;font-variant-numeric:tabular-nums}
+#cfMeters small{font-size:14px;color:var(--quiet);font-weight:400;letter-spacing:0}
+#cfMeters span{font-size:12px;color:var(--quiet);display:block}
+#cfMeters span:first-child{font-size:14px;font-weight:550;color:#435b66}
+#cfBoard progress{height:6px;border:0;border-radius:8px;overflow:hidden;margin:9px 0;background:#e7eeef;appearance:none}
+#cfBoard progress::-webkit-progress-bar{background:#e7eeef}
+#cfBoard progress::-webkit-progress-value{background:#15917f;border-radius:9px}
+#cfBoard progress::-moz-progress-bar{background:#15917f;border-radius:9px}
+#cfBoard progress:indeterminate{opacity:.45}
+#cfLive,#cfMsg{background:#edf6f4;color:#235e55;font-size:13px;padding:11px 14px;border-radius:8px}
+#cfMsg{margin-bottom:12px}
+#cfLive.cfWarn{color:#88530f;background:#fff6e9}
+#cfLive span{flex:1;min-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cfLive small{font-size:12px}
+#cfLive progress{margin-bottom:1px}
+#tab-conf #cfPapers{padding:0 22px;overflow:hidden}
+#cfPapers>.cfHead{padding:12px 0;margin-bottom:0}
+#tab-conf #cfFilters{gap:5px}
+#tab-conf #cfFilters button.ghost{border:none;color:#546872;font-size:13px;padding:7px 10px;background:none}
+#tab-conf #cfFilters button:hover,#tab-conf #cfFilters button[aria-pressed=true]{color:var(--jade);background:var(--wash)}
+#cfFilters small{font-size:12px;font-weight:500}
+#tab-conf #cfSession{max-width:min(100%,230px);font-size:13px;padding:7px}
+.cfLine{display:grid;grid-template-columns:minmax(0,1fr) 80px 80px;gap:14px;align-items:center;padding:14px 0;border-top:var(--cf-border);color:var(--ink)}
+.cfLine a{color:var(--ink);font-weight:550}
+.cfLine a:hover{color:var(--jade)}
+.cfLine span,.cfCols,.cfLine small{color:var(--quiet);font-size:13px}
+.cfLine small{display:block;font-size:12px;margin-top:3px}
+.cfLine .cfGood{color:var(--jade)}
+.cfLine .cfBad{color:#b13a32}
+.cfCols{background:#f6f9f9;border:0;padding:9px 22px;margin:0 -22px}
+#cfRows p{text-align:center;padding:36px 0}
+#cfPager{padding:12px 0;border-top:var(--cf-border);justify-content:flex-end;font-size:13px;color:var(--quiet)}
+#tab-conf #cfModal{border:0;box-shadow:0 25px 100px #142e3c33;border-radius:15px;padding:24px;width:min(540px,95vw);max-height:90dvh;overflow:auto;color:var(--ink)}
+#cfModal::backdrop{background:#172c3860;backdrop-filter:blur(2px)}
+#cfModal .cfHead{padding-bottom:12px;border-bottom:var(--cf-border)}
+#tab-conf #cfClose{border:none;background:none;font-size:24px;line-height:1;padding:3px 6px;color:#536b75}
+#cfModal label:not(.check){display:grid;gap:5px;font-weight:550;min-width:0}
+#cfModal input{width:100%}
+#cfModal label{margin-top:13px}
+#cfModal .cfFlex label:first-child{flex:1;min-width:140px}
+#cfModal p,#cfModal small{font-size:13px;color:var(--quiet)}
+#cfModal a{text-decoration:underline}
+#cfModal .cfFoot{justify-content:flex-end;margin-top:22px}
+#cfModal ol{margin-block:10px;max-height:30vh;overflow:auto;padding-left:23px}
+#cfModal li{padding:6px 0;border-bottom:var(--cf-border);overflow-wrap:anywhere}
+#cfModal li small{display:block}
+#cfProblem:not(:empty){white-space:pre-line;margin-top:12px;color:#ab3731;background:#fff3f2;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+#cfInspection:not(:empty){margin-top:14px}
+@media(max-width:1070px){
+  #cfBoard{grid-template-columns:1fr;gap:0}
+  #cfSide{position:static;padding:9px 12px}
+  #tab-conf #cfSide>.cfFlex,#tab-conf #cfFind{display:none}
+  #cfEditions{display:flex;gap:6px}
+  #tab-conf #cfEditions button.ghost{min-width:max-content;width:auto;padding:8px 14px;gap:3px}
+}
+@media(max-width:700px){
+  #tab-conf>.cfHead{gap:14px}
+  #tab-conf .conference>.cfFlex:has(#cfStart){margin-left:0}
+  #tab-conf #cfLaunch,#tab-conf #cfOverview{padding:15px}
+  #tab-conf #harvestForm.conference{gap:12px 18px}
+  #tab-conf #cfPapers{padding:0 14px}
+  #cfMeters{grid-template-columns:repeat(2,1fr);gap:15px 20px}
+  #cfMeters strong{font-size:23px}
+  #cfMeters span:last-child{font-size:11px}
+  #tab-conf #cfFilters{gap:2px}
+  #tab-conf #cfFilters button.ghost{padding:6px}
+  .cfLine{grid-template-columns:minmax(0,1fr) 51px 50px;gap:9px;font-size:13px}
+  .cfLine span{font-size:12px}
+  #cfEmpty{padding-block:39px}
+  #cfLive small{flex-basis:100%}
+  #cfLive span{flex-basis:100%;white-space:normal}
+}

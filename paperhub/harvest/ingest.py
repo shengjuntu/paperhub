@@ -15,6 +15,7 @@ from litreview_runtime.local_scan import scan_one
 from litreview_runtime.models import Paper
 
 from .sources import adapter_for
+from .pdf import valid_pdf
 
 ARXIV = re.compile(
     r"(?:(?:https?://arxiv\.org/(?:abs|pdf)/)|arxiv:\s*)?((?:\d{4}\.\d{4,5}|[a-z.-]+/\d{7}))(v\d+)?(?:\.pdf)?",
@@ -23,7 +24,9 @@ ARXIV = re.compile(
 
 
 def fingerprint(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
 
 
 def origin(p):
@@ -40,7 +43,11 @@ def as_paper(p, key, raw):
         return Paper(**raw)
     if src == "conference":
         data = raw
-        title, authors, abstract = data.get("title"), data.get("authors"), data.get("abstract")
+        title, authors, abstract = (
+            data.get("title"),
+            data.get("authors"),
+            data.get("abstract"),
+        )
         doi = data.get("doi")
         sid = f"confgrab:{data['venue']}:{key}"
         source = "confgrab"
@@ -51,7 +58,10 @@ def as_paper(p, key, raw):
         data = raw["data"]
         title, abstract = data.get("title"), data.get("abstractNote")
         authors = [
-            (a.get("name") or " ".join(filter(None, [a.get("firstName"), a.get("lastName")]))).strip()
+            (
+                a.get("name")
+                or " ".join(filter(None, [a.get("firstName"), a.get("lastName")]))
+            ).strip()
             for a in data.get("creators", [])
             if a.get("creatorType") == "author"
         ]
@@ -59,7 +69,11 @@ def as_paper(p, key, raw):
         doi = data.get("DOI")
         url = data.get("url")
         arxiv = data.get("archiveID") or url
-        date = data.get("date") if re.fullmatch(r"\d{4}-\d{2}-\d{2}", data.get("date") or "") else None
+        date = (
+            data.get("date")
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", data.get("date") or "")
+            else None
+        )
     if not str(title or "").strip():
         raise ValueError("来源记录缺少论文标题")
     version = ""
@@ -91,7 +105,9 @@ def persist_meta(db, job, p, key, raw):
     digest = fingerprint(clean)
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        ref = c.execute("SELECT * FROM harvest_refs WHERE origin=? AND key=?", (owner, key)).fetchone()
+        ref = c.execute(
+            "SELECT * FROM harvest_refs WHERE origin=? AND key=?", (owner, key)
+        ).fetchone()
         if ref and ref["snapshot_job"] and ref["snapshot_job"] > job:
             # A retry of an older batch must not roll back metadata or a newer PDF.
             c.execute(
@@ -99,14 +115,22 @@ def persist_meta(db, job, p, key, raw):
                 (ref["paper_id"], job, key),
             )
             latest = c.execute(
-                "SELECT payload FROM harvest_items WHERE job=? AND key=?", (ref["snapshot_job"], key)
+                "SELECT payload FROM harvest_items WHERE job=? AND key=?",
+                (ref["snapshot_job"], key),
             ).fetchone()
-            return ref["paper_id"], as_paper(p, key, json.loads(latest["payload"])), "superseded"
+            return (
+                ref["paper_id"],
+                as_paper(p, key, json.loads(latest["payload"])),
+                "superseded",
+            )
         existing = c.execute(
-            "SELECT * FROM papers WHERE source=? AND source_id=?", (paper.source, paper.source_id)
+            "SELECT * FROM papers WHERE source=? AND source_id=?",
+            (paper.source, paper.source_id),
         ).fetchone()
         if existing is None and ref:
-            existing = c.execute("SELECT * FROM papers WHERE id=?", (ref["paper_id"],)).fetchone()
+            existing = c.execute(
+                "SELECT * FROM papers WHERE id=?", (ref["paper_id"],)
+            ).fetchone()
         if existing is None and p["source"] == "conference":
             existing = c.execute(
                 "SELECT * FROM papers WHERE source='confgrab' AND source_id=?",
@@ -129,11 +153,21 @@ def persist_meta(db, job, p, key, raw):
                 if p["source"] == "arxiv":
                     # Upgrade a matching DOI or filename-only record without changing its stable ID.
                     c.execute(
-                        "UPDATE papers SET source='arxiv',source_id=? WHERE id=?", (paper.source_id, pid)
+                        "UPDATE papers SET source='arxiv',source_id=? WHERE id=?",
+                        (paper.source_id, pid),
                     )
                     db.write_paper(c, paper)
-                elif existing["source"] in ("confgrab", owner) and existing["source_id"] == paper.source_id:
-                    for field in ("abstract", "doi", "pdf_url", "html_url", "published_at"):
+                elif (
+                    existing["source"] in ("confgrab", owner)
+                    and existing["source_id"] == paper.source_id
+                ):
+                    for field in (
+                        "abstract",
+                        "doi",
+                        "pdf_url",
+                        "html_url",
+                        "published_at",
+                    ):
                         if not getattr(paper, field):
                             setattr(paper, field, existing[field])
                     if not paper.authors:
@@ -145,7 +179,13 @@ def persist_meta(db, job, p, key, raw):
                         doi=COALESCE(NULLIF(doi,''),?),pdf_url=COALESCE(pdf_url,?),
                         authors_json=CASE WHEN authors_json='[]' THEN ? ELSE authors_json END
                         WHERE id=?""",
-                        (paper.abstract, paper.doi, paper.pdf_url, json.dumps(paper.authors), pid),
+                        (
+                            paper.abstract,
+                            paper.doi,
+                            paper.pdf_url,
+                            json.dumps(paper.authors),
+                            pid,
+                        ),
                     )
         c.execute(
             """INSERT INTO harvest_refs(origin,key,paper_id,fingerprint,snapshot_job) VALUES(?,?,?,?,?)
@@ -186,7 +226,15 @@ def process(db, job, p, row):
         url = archive_url(latest[0], p["year"], ".pdf")
         version = fingerprint([url, db.get_paper_by_id(pid)["version"] or ""])
         return download_pdf(
-            db, pid, "confgrab:interspeech", key, version, url, "conference", check_pdf=True, job=job
+            db,
+            pid,
+            "confgrab:interspeech",
+            key,
+            version,
+            url,
+            "conference",
+            check_pdf=True,
+            job=job,
         )
     if p["source"] == "local":
         path = Path(raw["path"])
@@ -205,7 +253,9 @@ def process(db, job, p, row):
             return ref["paper_id"], "unchanged", "local"
         pid, inserted, _ = scan_one(db, path, p["hash_files"])
         with db.connect() as c:
-            fid = c.execute("SELECT id FROM paper_files WHERE path=?", (str(path.resolve()),)).fetchone()[0]
+            fid = c.execute(
+                "SELECT id FROM paper_files WHERE path=?", (str(path.resolve()),)
+            ).fetchone()[0]
             c.execute(
                 """INSERT INTO harvest_refs(origin,key,paper_id,file_id,fingerprint) VALUES('local',?,?,?,?)
               ON CONFLICT(origin,key) DO UPDATE SET paper_id=excluded.paper_id,file_id=excluded.file_id,
@@ -215,7 +265,7 @@ def process(db, job, p, row):
         return pid, "inserted" if inserted else "updated", "local"
 
     if p["source"] == "conference" and raw.get("status") == "failed":
-        if p["venue"] not in ("acl", "emnlp", "naacl"):
+        if p["venue"] not in ("acl", "emnlp", "naacl") and p.get("platform") != "acl":
             raise ValueError(raw.get("error") or "会议题录获取失败")
         client = FetchClient()
         try:
@@ -224,8 +274,14 @@ def process(db, job, p, row):
                 return None, "out_of_scope", "not_requested"
             with db.connect() as c:
                 c.execute(
-                    "UPDATE harvest_items SET title=?,payload=? WHERE job=? AND key=?",
-                    (raw["title"], json.dumps(raw, ensure_ascii=False), job, key),
+                    "UPDATE harvest_items SET title=?,payload=?,has_link=? WHERE job=? AND key=?",
+                    (
+                        raw["title"],
+                        json.dumps(raw, ensure_ascii=False),
+                        bool(raw.get("pdf_url")),
+                        job,
+                        key,
+                    ),
                 )
         finally:
             client.session.close()
@@ -241,7 +297,18 @@ def process(db, job, p, row):
         ).fetchone()
     if f:
         cached = Path(db.disk_path(f["path"], f["managed_rel"]))
-    if f and cached.is_file() and cached.stat().st_size == f["size_bytes"]:
+    conference = p["source"] == "conference"
+    if f and (
+        valid_pdf(cached, f["size_bytes"])
+        if conference
+        else cached.is_file() and cached.stat().st_size == f["size_bytes"]
+    ):
+        if conference:
+            with db.connect() as c:
+                c.execute(
+                    "UPDATE harvest_items SET vault_file=? WHERE job=? AND key=?",
+                    (f["id"], job, key),
+                )
         return pid, None, "ready"
     if not p["download_pdf"]:
         return pid, None, "not_requested"
@@ -249,23 +316,74 @@ def process(db, job, p, row):
         return pid, None, "no_url"
     if urlsplit(paper.pdf_url).scheme not in ("http", "https"):
         raise ValueError("不支持的全文链接")
-    return download_pdf(db, pid, origin(p), key, version, paper.pdf_url, p["source"], job=job)
+    return download_pdf(
+        db,
+        pid,
+        origin(p),
+        key,
+        version,
+        paper.pdf_url,
+        p["source"],
+        job=job,
+        check_pdf=conference,
+        title=paper.title if conference else None,
+        imported=p.get("platform") == "list",
+    )
 
 
-def download_pdf(db, pid, owner, key, version, url, source, check_pdf=False, job=None):
-    location = db.path.resolve().parent / "raw" / "staging" / source / fingerprint([owner, key, version])
+def download_pdf(
+    db,
+    pid,
+    owner,
+    key,
+    version,
+    url,
+    source,
+    check_pdf=False,
+    job=None,
+    title=None,
+    imported=False,
+):
+    location = (
+        db.path.resolve().parent
+        / "raw"
+        / "staging"
+        / source
+        / fingerprint([owner, key, version])
+    )
     target = location / "paper.pdf"
     started = evidence.iso(datetime.now(timezone.utc))
     client = FetchClient()
     try:
+        if imported:
+            from .lists import PublicAdapter
+
+            client.session.trust_env = False
+            for scheme in ("http://", "https://"):
+                client.session.mount(scheme, PublicAdapter())
+        if title:
+            from .conferences import checkpoint, transfer
+
+            client.progress = transfer(db, job, key, title)
+            checkpoint(
+                db,
+                job,
+                dict(
+                    phase="download",
+                    key=key,
+                    title=title,
+                    received=0,
+                    expected=None,
+                    speed=0,
+                ),
+            )
         dl = download_with_resume(client, url, str(target))
         completed = evidence.iso(datetime.now(timezone.utc))
     finally:
         client.session.close()
     if check_pdf:
-        from .pdf import valid_pdf
-
         if not valid_pdf(dl.path, dl.nbytes):
+            Path(dl.path).unlink(missing_ok=True)
             raise ValueError("PDF 内容不完整，请重试")
     remote = dict(
         sha=dl.sha256,
