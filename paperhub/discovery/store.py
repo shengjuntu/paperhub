@@ -1,5 +1,6 @@
-"""Persistent topic settings, immutable ranking runs and published search editions."""
+"""Topic settings, ranking runs and published search editions."""
 
+import hashlib
 import json
 from datetime import date, datetime, timezone
 
@@ -37,6 +38,10 @@ class Window(BaseModel):
         return self
 
 
+def search_root(db):
+    return db.path.resolve().parent / ("search-" + hashlib.sha256(db.path.name.encode()).hexdigest()[:12])
+
+
 def init(db):
     from paperhub.harvest import store as harvest
 
@@ -63,6 +68,17 @@ def init(db):
             clusters INTEGER,created TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS search_active(singleton INTEGER PRIMARY KEY CHECK(singleton=1),job INTEGER REFERENCES search_editions(job));
         """)
+
+        from .changes import install
+
+        install(c)
+        # Incremental writes must stay with this workspace even if its directory
+        # was copied to another computer and the old absolute path still exists.
+        root = search_root(db)
+        for row in c.execute("SELECT job,path FROM search_editions").fetchall():
+            local = str(root / f"edition-{row['job']}.sqlite3")
+            if row["path"] != local:
+                c.execute("UPDATE search_editions SET path=? WHERE job=?", (local, row["job"]))
 
 
 def save_topic(db, topic, tid=None):
@@ -103,10 +119,27 @@ def enqueue_in(c, kind, params, tid):
     if old:
         return old[0]
     jid = c.execute(
-        "INSERT INTO jobs(kind,status,input_json,created_at) VALUES(?,'pending',?,?)", (kind, body, utc_now())
+        "INSERT INTO jobs(kind,status,input_json,created_at) VALUES(?,'pending',?,?)",
+        (kind, body, utc_now()),
     ).lastrowid
     c.execute("INSERT INTO discovery_jobs(id,topic_id) VALUES(?,?)", (jid, tid))
     return jid
+
+
+def enqueue_scan(c, batch):
+    """Combine ready directory runs without parsing files from opted-out sources."""
+    pending = c.execute("""SELECT j.id,j.input_json FROM jobs j JOIN discovery_jobs d ON d.id=j.id
+        WHERE j.kind='search_build' AND j.status='pending'
+        AND json_type(j.input_json,'$.batches')='array' ORDER BY j.id LIMIT 1""").fetchone()
+    if pending:
+        params = json.loads(pending[1])
+        if batch not in params["batches"]:
+            params["batches"].append(batch)
+            c.execute("UPDATE jobs SET input_json=? WHERE id=?", (json.dumps(params), pending[0]))
+        return pending[0]
+    return enqueue_in(
+        c, "search_build", {"mode": "incremental", "parse_pending": True, "batches": [batch]}, None
+    )
 
 
 def job_list(db, tid=None):
@@ -125,18 +158,25 @@ def job_list(db, tid=None):
 def run_one(db):
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        row = c.execute("""SELECT j.* FROM jobs j JOIN discovery_jobs d ON j.id=d.id WHERE status='pending'
+        row = c.execute("""SELECT j.* FROM jobs j JOIN discovery_jobs d ON j.id=d.id WHERE j.status='pending'
+                     AND NOT (j.kind='search_build' AND json_type(j.input_json,'$.batches') IS 'array'
+                     AND EXISTS (SELECT 1 FROM jobs h WHERE h.kind='collect_local' AND h.id<j.id
+                         AND h.status IN ('pending','running') AND json_extract(h.input_json,'$.prepare_index')=1))
                      ORDER BY j.id LIMIT 1""").fetchone()
         if not row:
             return False
         jid = row["id"]
-        c.execute("UPDATE jobs SET status='running',started_at=?,error_msg=NULL WHERE id=?", (utc_now(), jid))
+        c.execute(
+            "UPDATE jobs SET status='running',started_at=?,error_msg=NULL WHERE id=?", (utc_now(), jid)
+        )
     try:
         params = json.loads(row["input_json"])
         if row["kind"] == "radar_rank":
             from .rank import publish
         elif row["kind"] == "review_generate":
             from paperhub.reviews.generate import publish
+        elif row["kind"] == "cluster_rebuild":
+            from .index import recluster as publish
         elif row["kind"] == "search_build":
             from .index import publish
         else:
@@ -171,7 +211,9 @@ def schedule(db):
     today = datetime.now(timezone.utc).date().isoformat()
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
-        topics = c.execute("SELECT * FROM radar_topics WHERE json_extract(config,'$.auto_run')=1").fetchall()
+        topics = c.execute(
+            "SELECT * FROM radar_topics WHERE json_extract(config,'$.auto_run')=1"
+        ).fetchall()
         if not topics:
             return
         source = c.execute("""SELECT count(*),coalesce(sum(h.attempt),0),max(j.finished_at) FROM jobs j JOIN harvest_runs h ON h.id=j.id

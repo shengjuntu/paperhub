@@ -92,7 +92,7 @@
     $('vPending').hidden=!v.pending;
     $('vPending').innerHTML=`还有 ${v.pending} 个已登记 PDF 未托管。请先连接原目录。 <button class="ghost small" data-adopt ${running?'disabled':''}>补托管已有 PDF</button> ${d.adopt?.error_msg?esc(d.adopt.error_msg)+'，详情见任务中心':''}`;
     $('vStatus').hidden=!d.running.length;
-    $('vStatus').textContent=d.running.map(j=>(j.kind==='search_build'?'更新索引':j.kind==='collect_adopt'?'补托管':'目录扫描')+' #'+j.id+' · '+(j.status==='pending'?'等待中':j.total?j.done+' / '+j.total:'处理中')).join('　');
+    $('vStatus').textContent=d.running.map(j=>(j.kind==='search_build'?'更新索引':j.kind==='cluster_rebuild'?'重新聚类':j.kind==='collect_adopt'?'补托管':'目录扫描')+' #'+j.id+' · '+(j.status==='pending'?'等待中':j.total?j.done+' / '+j.total:'处理中')).join('　');
     if(d.running.length)timer=setTimeout(act(refresh),1600);
     await browse();
   }

@@ -86,15 +86,49 @@
       await members(same?group:d.clusters[0].id,same?groupPage:1);
     }
   }
+let policyEdited=false, modelEdited=false, baseCount=0, viewStamp='';
   function jobLine(job){
-    const r=job.result||{};
+    const r=job.result||{},model=job.kind==='cluster_rebuild';
     const more=r.stage?' · '+r.stage+(r.total?' '+r.completed+' / '+r.total:''):'';
-    const summary=job.status==='success'?' · '+r.documents+' 篇 · '+r.clusters+' 组'+
-      (r.failed?' · 解析失败 '+r.failed+' 个':'')+(r.empty?' · 未提取到文本 '+r.empty+' 个':''):'';
-    return '<div class="jobLine"><b>索引任务 #'+job.id+' · '+esc(states[job.status]||job.status)+'</b>'+esc(more+summary)+
+    const output=model?' · 训练 '+(r.trained??0)+' 篇 · '+r.clusters+' 组':
+      (r.indexed!=null?' · '+(r.index_mode==='full'?'全量':'增量')+'分词 '+r.indexed+' 篇':'')+
+      (r.removed?' · 移除 '+r.removed+' 篇':'')+(r.assigned?' · 新归类 '+r.assigned+' 篇':'')+
+      (r.trained?' · 初次聚类 '+r.trained+' 篇':'')+
+      (r.failed?' · 解析失败 '+r.failed+' 个':'')+(r.empty?' · 未提取到文本 '+r.empty+' 个':'');
+    return '<div class="jobLine"><b>'+(model?'聚类':'索引')+'任务 #'+job.id+' · '+esc(states[job.status]||job.status)+'</b>'+esc(more+(job.status==='success'?output:''))+
       (job.error_msg?'<p class="error">'+esc(job.error_msg)+'</p>':'')+
+      (r.cluster_error?'<p class="error">全文可搜索。主题更新失败，'+esc(r.cluster_error)+'</p>':'')+
       (['running','pending'].includes(job.status)?'<progress max="1" value="'+Number(job.progress||0)+'"></progress>':'')+
       (r.errors||[]).map(e=>'<p>文件 #'+Number(e.file_id)+' · '+esc(e.reason)+'</p>').join('')+'</div>';
+  }
+  function hint(){
+    const bp=Math.round(Number($('idxPercent').value)*100);
+    const count=Math.ceil(baseCount*bp/10000);
+    $('policyHint').textContent=!$('idxAuto').checked?'暂停期间只更新全文。恢复自动归类后会补处理待归类论文。':
+      '按上次完整聚类的论文总数计算。'+(baseCount&&count?'基数 '+baseCount.toLocaleString()+' 篇，累计新增 '+count.toLocaleString()+' 篇时重聚。':'例如 20,000 篇的 5% 是 1,000 篇。');
+  }
+  function topicPanel(d,working){
+    const t=d.topics;
+    baseCount=t?.baseline||0;
+    if(!policyEdited){
+      $('idxAuto').checked=d.policy.automatic;
+      $('idxPercent').value=d.policy.threshold_percent;
+    }
+    if(!modelEdited){
+      $('idxMode').value=t?.requested?'manual':'auto';
+      $('idxK').hidden=!t?.requested;
+      if(t?.requested)$('idxK').value=t.requested;
+    }
+    $('topicStatus').textContent=t?.model_job?
+      '模型 #'+t.model_job+' · '+d.active.clusters+' 个主题 · 累计新增 '+t.added+' / '+t.trigger+' 篇 · 未归类 '+t.unassigned+' 篇'+
+      (d.policy.automatic?'':' · 自动归类已暂停'):
+      d.active?.legacy?'请先更新旧版全文索引。':d.policy.automatic?'首次更新全文索引时会建立主题。':'自动归类已暂停。';
+    $('growthBar').hidden=!t?.model_job;
+    $('growthBar').max=t?.trigger||1;
+    $('growthBar').value=t?.added||0;
+    $('fitTopics').disabled=!t||working||!d.active?.docs;
+    $('idxSave').disabled=working;
+    hint();
   }
   async function refresh(){
     clearTimeout(timer);
@@ -102,10 +136,11 @@
     const d=await getJSON(api+'/index-state');
     if(seq!==generation)return;
     const a=d.active,ready=d.state==='ready';
-    const working=['running','pending'].includes(d.latest?.status);
+    const working=[d.latest,d.latest_cluster].some(j=>['running','pending'].includes(j?.status));
+    topicPanel(d,working);
     const text=ready?'索引 #'+a.job+' · '+a.docs+' 篇 · '+(a.fulltext??'—')+' 篇含解析正文 · '+a.clusters+' 个分组':
       ({empty:'还没有论文，请先扫描目录或采集论文。',missing:'当前索引文件无法访问，请重新构建。',unbuilt:'论文已入库，尚未建立索引。'})[d.state];
-    const stale=ready&&(a.docs!==d.papers || d.pending);
+    const stale=ready&&(a.docs!==d.papers || d.pending || d.changed || a.legacy);
     const next=!d.papers?'vault':working?'index':!ready||stale?'index':'fulltext';
     $('homeLead').textContent=d.papers?working?'正在更新工作区索引':stale?'有新论文或待解析文件':ready?'工作区已就绪':'建立全文索引和主题聚类':'从本地论文目录开始';
     $('homeHint').textContent=d.papers?text+(d.pending?' · 待解析 '+d.pending+' 个文件':''):'添加 PDF、Markdown 或文本文件，也可以采集会议论文和 arXiv 题录。';
@@ -113,9 +148,13 @@
     $('homeAction').textContent=({vault:'添加下载目录',conf:'扫描目录',index:working?'查看进度':'管理索引',fulltext:'全文检索'})[next];
     $('idxSummary').textContent=text+' · 当前库 '+d.papers+' 篇 · 待解析 '+d.pending+' 个文件';
     for(const id of ['ftNotice','clusterNotice'])$(id).innerHTML=esc(text)+(stale?' · 建议更新索引':'')+(ready?'':' '+action(d.papers?'索引管理':'去采集',d.papers?'index':'conf'));
-    $('buildIdx').disabled=!d.papers||working;
+    $('buildIdx').disabled=$('rebuildIdx').disabled=(!d.papers&&!ready)||working;
+    $('buildIdx').textContent=ready&&!a.legacy?'增量更新':ready?'升级索引':'建立索引';
+    if(d.changed)$('idxSummary').textContent+=' · 待核对 '+d.changed+' 篇';
     $('ftBtn').disabled=!ready;
-    const changed=edition!==(ready?a.job:null);
+    const stamp=ready?[a.job,a.index_job,d.topics?.model_job,d.topics?.pending].join('/'):'';
+    const changed=stamp!==viewStamp;
+    viewStamp=stamp;
     if(changed||!ready){
       edition=ready?a.job:null;
       group=null;memberSeq++;ftRequest++;
@@ -133,26 +172,57 @@
       $('editionList').innerHTML=items.map(e=>'<div class="item row wrap between"><span>#'+e.job+' · '+esc(e.created)+' · '+e.docs+' 篇 · '+e.clusters+' 组</span>'+
         (e.active?'<span class="pill">使用中</span>':'<button class="ghost small" data-use="'+e.job+'" '+(working?'disabled':'')+'>切换版本</button>')+'</div>').join('')||'尚无索引版本';
     }
+    if(d.latest_cluster){
+      const last=await getJSON(api+'/jobs/'+d.latest_cluster.id);
+      if(seq!==generation)return;
+      $('topicJob').innerHTML=jobLine(last);
+    }
     if(d.latest){
       const job=await getJSON(api+'/jobs/'+d.latest.id);
       if(seq!==generation)return;
       $('idxState').innerHTML=jobLine(job);
-      $('jobIndex').innerHTML='<div class="card">'+jobLine(job)+action('查看索引','index')+'</div>';
+      $('jobIndex').innerHTML='<div class="card">'+jobLine(job)+$('topicJob').innerHTML+action('查看索引','index')+'</div>';
     }
     if(seq!==generation)return;
     if(working||current==='jobs')timer=setTimeout(invoke(refresh),working?1200:3200);
   }
 
-  $('idxMode').onchange=()=>{$('idxK').hidden=$('idxMode').value!=='manual'};
-  $('buildIdx').onclick=invoke(async()=>{
-    const mode=$('idxMode').value;
-    const k=mode==='auto'?null:mode==='off'?0:Number($('idxK').value);
-    if(mode==='manual'&&(!Number.isInteger(k)||k<1||k>200))throw Error('请输入 1 到 200 的整数');
-    $('buildIdx').disabled=true;
+  $('idxMode').onchange=()=>{modelEdited=true;$('idxK').hidden=$('idxMode').value!=='manual'};
+  $('idxK').oninput=()=>{modelEdited=true};
+  $('policyForm').oninput=()=>{policyEdited=true;$('policyResult').textContent='';hint()};
+  $('policyForm').onsubmit=e=>{
+    e.preventDefault();
+    invoke(async()=>{
+      const threshold_percent=Number($('idxPercent').value), automatic=$('idxAuto').checked;
+      $('idxSave').disabled=true;
+      try{
+        const saved=await postJSON(api+'/cluster-policy',{threshold_percent,automatic});
+        policyEdited=false;
+        $('policyResult').textContent=saved.job_id?'已保存，任务 #'+saved.job_id+' 已排队':'已保存';
+        await refresh();
+      }catch(e){$('idxSave').disabled=false;throw e}
+    })();
+  };
+  function scheduleIndex(mode){
+    return invoke(async()=>{
+      $('buildIdx').disabled=$('rebuildIdx').disabled=true;
+      try{
+        await postJSON(api+'/index',{mode,parse_pending:$('idxParse').checked});
+        await refresh();
+      }catch(e){$('buildIdx').disabled=$('rebuildIdx').disabled=false;throw e}
+    });
+  }
+  $('buildIdx').onclick=scheduleIndex('incremental');
+  $('rebuildIdx').onclick=scheduleIndex('rebuild');
+  $('fitTopics').onclick=invoke(async()=>{
+    const manual=$('idxMode').value==='manual',k=manual?Number($('idxK').value):null;
+    if(manual&&(!Number.isInteger(k)||k<1||k>200))throw Error('请输入 1 到 200 的整数');
+    $('fitTopics').disabled=true;
     try{
-      await postJSON(api+'/index',{clusters:k,parse_pending:$('idxParse').checked});
+      await postJSON(api+'/recluster',{clusters:k});
+      modelEdited=false;
       await refresh();
-    }catch(e){$('buildIdx').disabled=false;throw e}
+    }catch(e){$('fitTopics').disabled=false;throw e}
   });
   $('editionList').onclick=invoke(async e=>{
     if(!e.target.dataset.use)return;

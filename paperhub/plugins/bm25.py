@@ -1,4 +1,4 @@
-"""BM25 over one immutable workspace edition."""
+"""BM25 over one consistent workspace read transaction."""
 
 from __future__ import annotations
 
@@ -35,9 +35,15 @@ class SearchEngine:
         if self._idx is not None:
             self._idx.close()
 
+    @property
+    def connection(self):
+        self._connect()
+        return self._idx
+
     def _connect(self) -> None:
         if self._idx is None:
             self._idx = readonly(self._index_db)
+            self._idx.execute("BEGIN")
             self._idx.row_factory = sqlite3.Row
         if not self._meta:
             for r in self._idx.execute("SELECT key, value FROM meta"):

@@ -2,18 +2,29 @@ import json
 import sqlite3
 from contextlib import closing
 from typing import Literal
+from decimal import Decimal
 
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 
 from paperhub.storage import readonly, available
 
-from . import index, store
+from . import index, store, groups
 
 
 class IndexRequest(BaseModel):
     clusters: int | None = Field(default=None, ge=0, le=200)
     parse_pending: bool = False
+    mode: Literal["incremental", "rebuild"] | None = None
+
+
+class ClusterPolicy(BaseModel):
+    threshold_percent: Decimal = Field(ge=Decimal("0.01"), le=100, decimal_places=2)
+    automatic: bool = True
+
+
+class ClusterRequest(BaseModel):
+    clusters: int | None = Field(default=None, ge=1, le=200)
 
 
 class Feedback(BaseModel):
@@ -122,7 +133,9 @@ def mount(app, db, cfg):
             return {"items": items, "total": total, "evaluation": evals}
 
     @app.get(root + "/jobs/{jid}/report.md", response_model=None)
-    def report(jid: int, order: Literal["score", "baseline"] = "score", limit: int = Query(30, ge=1, le=100)):
+    def report(
+        jid: int, order: Literal["score", "baseline"] = "score", limit: int = Query(30, ge=1, le=100)
+    ):
         from fastapi.responses import PlainTextResponse
 
         run = job(jid)
@@ -270,9 +283,46 @@ def mount(app, db, cfg):
     @app.post(root + "/index", status_code=202)
     def build(req: IndexRequest):
         with db.connect() as c:
-            if not c.execute("SELECT 1 FROM papers LIMIT 1").fetchone():
+            if not c.execute("SELECT 1 FROM papers LIMIT 1").fetchone() and not index.current(c):
                 raise HTTPException(409, "请先扫描目录或采集论文。")
-        return {"job_id": store.enqueue(db, "search_build", req.model_dump())}
+        params = req.model_dump()
+        # The old UI requested an explicit group count and a new edition in one call.
+        if req.mode is None:
+            params["mode"] = "legacy" if req.clusters is not None else "incremental"
+        return {"job_id": store.enqueue(db, "search_build", params)}
+
+    @app.post(root + "/cluster-policy")
+    def save_policy(req: ClusterPolicy):
+        bp = int(req.threshold_percent * 100)
+        job = None
+        with db.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            c.execute(
+                "UPDATE search_policy SET threshold_bp=?,automatic=? WHERE id=1", (bp, int(req.automatic))
+            )
+            active = index.current(c)
+            if req.automatic and active and index.live(active["path"]):
+                with closing(readonly(active["path"])) as ro:
+                    state = groups.state(ro, bp)
+                if index.needs_training(state) or not state["model_job"]:
+                    job = store.enqueue_in(
+                        c, "cluster_rebuild", {"edition": active["job"], "automatic": True}, None
+                    )
+                elif state["pending"]:
+                    job = store.enqueue_in(c, "search_build", {"mode": "incremental"}, None)
+        return dict(threshold_percent=bp / 100, automatic=req.automatic, job_id=job)
+
+    @app.post(root + "/recluster", status_code=202)
+    def rebuild_groups(req: ClusterRequest):
+        with db.connect() as c:
+            c.execute("BEGIN IMMEDIATE")
+            e = index.current(c)
+            if not e or not index.live(e["path"]):
+                raise HTTPException(409, "请先更新全文索引。")
+            job = store.enqueue_in(
+                c, "cluster_rebuild", {"edition": e["job"], "clusters": req.clusters}, None
+            )
+        return {"job_id": job}
 
     @app.get(root + "/index-state")
     def index_state():
@@ -285,8 +335,16 @@ def mount(app, db, cfg):
               AND file_type IN ('pdf','md','txt') AND coalesce(parse_status,'pending')='pending'""").fetchone()[
                 0
             ]
+            bp, automatic = index.policy(c)
+            topic = None
+            changed = 0
+            latest_cluster = c.execute(
+                """SELECT id,status,progress,error_msg FROM jobs WHERE kind='cluster_rebuild'
+                   ORDER BY (status IN ('running','pending')) DESC,id DESC LIMIT 1"""
+            ).fetchone()
             last = c.execute(
-                """SELECT id,status,progress,error_msg FROM jobs WHERE kind='search_build' ORDER BY id DESC LIMIT 1"""
+                """SELECT id,status,progress,error_msg FROM jobs WHERE kind='search_build'
+                   ORDER BY (status IN ('running','pending')) DESC,id DESC LIMIT 1"""
             ).fetchone()
             status = "empty" if not total else "unbuilt"
             active = None
@@ -295,12 +353,31 @@ def mount(app, db, cfg):
                 result = json.loads(current["result"] or "{}")
                 active = {k: current[k] for k in ("job", "created", "docs", "clusters")}
                 active["fulltext"] = result.get("fulltext")
+                active["legacy"] = not index.live(current["path"])
+                if not active["legacy"]:
+                    with closing(readonly(current["path"])) as ro:
+                        ro.execute("BEGIN")
+                        info = index.meta(ro)
+                        active.update(
+                            docs=int(info["N"]),
+                            fulltext=int(info["fulltext"]),
+                            index_job=int(info["index_job"]),
+                            updated_at=info["updated_at"],
+                        )
+                        topic = groups.state(ro, bp)
+                        changed = c.execute(
+                            "SELECT count(*) FROM search_changes WHERE seq>?", (int(info["seq"]),)
+                        ).fetchone()[0]
             return dict(
                 state=status,
                 papers=total,
                 pending=pending,
                 active=active,
                 latest=dict(last) if last else None,
+                latest_cluster=dict(latest_cluster) if latest_cluster else None,
+                policy=dict(threshold_percent=bp / 100, automatic=automatic),
+                topics=topic,
+                changed=changed,
             )
 
     @app.get(root + "/editions")
@@ -318,6 +395,9 @@ def mount(app, db, cfg):
     def activate(jid: int):
         with db.connect() as c:
             c.execute("BEGIN IMMEDIATE")
+            if c.execute("""SELECT 1 FROM jobs WHERE kind IN ('search_build','cluster_rebuild')
+                          AND status IN ('pending','running') LIMIT 1""").fetchone():
+                raise HTTPException(409, "请等待全文索引和主题任务完成后再切换。")
             e = c.execute("SELECT path FROM search_editions WHERE job=?", (jid,)).fetchone()
             if not e:
                 raise HTTPException(404, "索引版本不存在")
@@ -365,6 +445,7 @@ def mount(app, db, cfg):
                 "SELECT job FROM search_editions WHERE path=?", (str(selected),)
             ).fetchone()[0]
         with closing(readonly(selected)) as ro:
+            ro.execute("BEGIN")
             total = ro.execute("SELECT count(*) FROM docs WHERE cluster=?", (cid,)).fetchone()[0]
             rows = ro.execute(
                 """SELECT id,id paper_id,file_id,title,filename,path,pages,year,basis FROM docs

@@ -111,7 +111,7 @@ def cmd_read(args):
         _out(
             {
                 "job_id": store.enqueue(
-                    db, "search_build", dict(clusters=args.clusters, parse_pending=args.parse_pending)
+                    db, "search_build", dict(clusters=args.clusters, parse_pending=args.parse_pending, mode="legacy" if args.clusters is not None else "incremental")
                 )
             }
         )

@@ -4,15 +4,15 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PaperHub · 论文库</title>
-  <link rel="stylesheet" href="/static/style.css?v=081" />
-{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=081" />{% endif %}
-  <link rel="stylesheet" href="/static/workspace.css?v=081" />
-  <link rel="stylesheet" href="/static/vault.css?v=081" />
+  <link rel="stylesheet" href="/static/style.css?v=082" />
+{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=082" />{% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v=082" />
+  <link rel="stylesheet" href="/static/vault.css?v=082" />
 </head>
 <body>
   <header class="topbar">
     <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 9 16 3l12 6-12 6z" fill="#68e3c7"/><path d="m4 15 12 6 12-6M4 21l12 6 12-6" stroke="#68e3c7" stroke-width="3" stroke-linejoin="round"/></svg>
-    <h1>PaperHub</h1><span class="version">v0.8.1</span></div>
+    <h1>PaperHub</h1><span class="version">v0.8.2</span></div>
     <div class="row"><button class="ghost" id="refresh">刷新</button><button data-open="conf">＋ 采集论文</button></div>
   </header>
   <main class="layout">
@@ -203,19 +203,38 @@
         <div id="tlPapers"></div>
       </section>
       <section id="tab-index" class="tab">
-        <div class="section-head"><div><h2>索引管理</h2><p>全文检索和主题聚类共同使用一份索引。新版本校验通过后才会切换。</p></div></div>
+        <div class="section-head"><div><h2>索引管理</h2><p>新增论文先加入全文检索，再按已有主题归类。可以单独更新全文索引或重新聚类。</p></div></div>
         <section class="card">
-          <h3>更新工作区</h3>
+          <div class="row between wrap"><h3>全文索引</h3><button data-open="fulltext" class="ghost small">去全文检索</button></div>
           <div class="indexNotice" id="idxSummary"></div>
-          <div class="row wrap filters"><label class="check"><input id="idxParse" type="checkbox" checked>先提取待解析文件的正文</label>
-          <label>聚类 <select id="idxMode"><option value="auto">自动分组</option><option value="manual">指定组数</option><option value="off">仅全文索引</option></select></label>
-          <input aria-label="组数" type="number" id="idxK" hidden min="1" max="200" value="8">
-          <button id="buildIdx">构建索引</button></div>
-          <p class="hint">只处理待解析的 PDF、TXT 和 Markdown。图片型 PDF 需单独做 OCR。索引覆盖当前工作区的全部论文。</p>
+          <div class="row wrap filters">
+            <label class="check"><input id="idxParse" type="checkbox" checked>提取待解析文件的正文</label>
+            <button id="buildIdx">增量更新</button><button class="ghost" id="rebuildIdx">重建全文索引</button>
+          </div>
           <div id="idxState" role="status"></div>
-          <div class="row wrap"><button data-open="fulltext" class="ghost">去全文检索</button><button data-open="clusters" class="ghost">浏览聚类</button></div>
+          <p class="hint">首次建立或升级旧索引时处理全库。日常更新只对新增或正文变化的论文分词。重建会生成新版本。</p>
         </section>
-        <section class="card"><h3>索引版本</h3><div id="editionList"></div></section>
+        <section class="card">
+          <div class="row between wrap"><h3>主题聚类</h3><button data-open="clusters" class="ghost small">浏览主题</button></div>
+          <div class="indexNotice"><div id="topicStatus"></div><progress id="growthBar" aria-label="距离自动重新聚类的进度" max="1" value="0"></progress></div>
+          <form id="policyForm">
+            <div class="row wrap filters">
+              <label class="check"><input id="idxAuto" type="checkbox" checked>自动归类和重聚</label>
+              <label>新增比例达到 <input id="idxPercent" type="number" min="0.01" max="100" step="0.01" value="5" required> %</label>
+              <button type="submit" id="idxSave" class="ghost">保存设置</button>
+              <span id="policyResult" role="status"></span>
+            </div>
+            <p class="hint" id="policyHint"></p>
+          </form>
+          <div class="row wrap filters">
+            <label>重聚时的组数 <select id="idxMode"><option value="auto">自动分组</option><option value="manual">指定组数</option></select></label>
+            <input aria-label="组数" type="number" id="idxK" hidden min="1" max="200" value="8">
+            <button id="fitTopics">立即重新聚类</button>
+          </div>
+          <p class="hint">重新聚类使用已索引的词频，不重建全文索引。未匹配已有词汇的论文保留在全文检索中，等待重聚。</p>
+          <div id="topicJob" role="status"></div>
+        </section>
+        <section class="card"><h3>索引版本</h3><p class="hint">日常更新写入当前版本。切换后，后续更新将基于选中的版本。</p><div id="editionList"></div></section>
       </section>
       {% include "harvest.html" %}
       <section id="tab-env" class="tab">
@@ -231,7 +250,7 @@
     </section>
   </main>
   <script>window.hasLiteParse = {{ "true" if request.app.state.has_liteparse else "false" }}; window.INITIAL_PAPER_ID = {{ paper_id | default('null') }};</script>
-  <script src="/static/app.js?v=081"></script><script src="/static/library.js?v=081"></script>
-{% if request.app.state.paperhub_harvest %}<script src="/static/vault.js?v=081"></script><script src="/static/harvest.js?v=081"></script><script src="/static/discovery.js?v=081"></script><script src="/static/reviews.js?v=081"></script><script src="/static/training.js?v=081"></script><script src="/static/inbox.js?v=081"></script>{% endif %}
+  <script src="/static/app.js?v=082"></script><script src="/static/library.js?v=082"></script>
+{% if request.app.state.paperhub_harvest %}<script src="/static/vault.js?v=082"></script><script src="/static/harvest.js?v=082"></script><script src="/static/discovery.js?v=082"></script><script src="/static/reviews.js?v=082"></script><script src="/static/training.js?v=082"></script><script src="/static/inbox.js?v=082"></script>{% endif %}
 </body>
 </html>

@@ -1,7 +1,5 @@
-"""Build immutable bilingual BM25/cluster editions, then switch one workspace pointer."""
+"""Incremental BM25 maintenance with independent topic model versions."""
 
-import hashlib
-import math
 import time
 import json
 import os
@@ -15,9 +13,9 @@ from litreview_runtime.db import utc_now
 
 from paperhub.storage import readonly
 from paperhub.plugins.bm25 import SearchEngine
-from paperhub.plugins.tokenizer import tokenize, tokenize_stream
+from paperhub.plugins.tokenizer import tokenize_stream
 
-from . import store
+from . import store, changes, groups
 
 
 def build_postings(c, documents):
@@ -36,6 +34,7 @@ def build_postings(c, documents):
         total += length
         count += 1
     c.execute("CREATE INDEX postings_term ON postings(term)")
+    c.execute("CREATE INDEX postings_doc ON postings(docid)")
     c.execute("INSERT INTO terms SELECT term,count(*) FROM postings GROUP BY term")
     c.executemany(
         "INSERT INTO meta VALUES(?,?)",
@@ -49,85 +48,45 @@ def build_postings(c, documents):
     return count
 
 
-def workspace_signature(c):
-    """Identify changed inputs without reopening any source PDF or repeating tokenization."""
-    h = hashlib.sha256()
-    for sql in (
-        "SELECT id,title,abstract,published_at FROM papers ORDER BY id",
-        "SELECT id,paper_id,path,size_bytes,sha256,mtime,parse_status,managed_rel FROM paper_files ORDER BY id",
-        "SELECT file_id,max(id) FROM paper_parse_runs WHERE status='success' GROUP BY file_id ORDER BY file_id",
-    ):
-        for row in c.execute(sql):
-            h.update(json.dumps(tuple(row), ensure_ascii=False).encode())
-    return h.hexdigest()
-
-
-def reusable_edition(c, batch):
-    from paperhub.storage import available
-
-    row = c.execute("""SELECT e.job,e.path,d.snapshot FROM search_active a JOIN search_editions e ON a.job=e.job
-                       JOIN discovery_jobs d ON d.id=e.job""").fetchone()
-    if not row or not available(row["path"]):
-        return None
-    # A previous metadata-only build must never suppress a requested text extraction.
-    if c.execute(
-        """SELECT 1 FROM harvest_items h JOIN paper_files f ON (h.vault_file=f.id OR (h.vault_file IS NULL AND f.path=h.key))
-        WHERE h.job=? AND h.state='done' AND f.file_type IN ('pdf','txt','md')
-        AND coalesce(f.parse_status,'pending')='pending' LIMIT 1""",
-        (batch,),
-    ).fetchone():
-        return None
-    snapshot = json.loads(row["snapshot"] or "{}")
-    if snapshot.get("clusters") is None and snapshot.get("signature") == workspace_signature(c):
-        return row["job"]
-    return None
-
-
-def fill_documents(c, db, params):
-    c.executescript("""CREATE TABLE docs(id INTEGER PRIMARY KEY,title TEXT,filename TEXT,path TEXT,
-      pages INTEGER,size_bytes INTEGER,cluster INTEGER,year INTEGER,text TEXT,text_len INTEGER,status TEXT,
-      file_id INTEGER,basis TEXT); CREATE TABLE cluster_terms(id INTEGER PRIMARY KEY,terms TEXT);""")
+def document(master, p):
     from .pages import current_pages
 
-    with db.connect() as master:
-        master.execute("BEGIN")
-        for p in master.execute("SELECT id,title,abstract,published_at FROM papers ORDER BY id"):
-            pid = p["id"]
-            file = master.execute(
-                "SELECT * FROM paper_files WHERE paper_id=? ORDER BY id LIMIT 1", (pid,)
-            ).fetchone()
-            fid = file["id"] if file else None
-            path = file["path"] if file else ""
-            size = (file["size_bytes"] if file else 0) or 0
-            title = p["title"] or ""
-            body = ""
-            pages = 0
-            cluster = None
-            basis = "题录"
-            fr, texts = current_pages(master, pid)
-            body = title + "\n" + (p["abstract"] or "")
-            if texts:
-                body += "\n" + "\n".join(r["text"] for r in texts)
-                fid, path, size = fr["id"], fr["path"], fr["size_bytes"] or 0
-                pages, basis = len(texts), "已解析页"
-            fname = Path(path).name if path else title
-            try:
-                year = int((p["published_at"] or "")[:4])
-            except ValueError:
-                year = SearchEngine._extract_year(fname)
-            if not year:
-                h = master.execute(
-                    """SELECT json_extract(j.input_json,'$.year') FROM harvest_items i JOIN jobs j ON j.id=i.job
-                    WHERE i.paper_id=? AND j.kind='collect_conference' ORDER BY j.id DESC LIMIT 1""",
-                    (pid,),
-                ).fetchone()
-                year = h[0] if h else None
-            c.execute(
-                "INSERT INTO docs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (pid, title, fname, path, pages, size, cluster, year, body, len(body), "ok", fid, basis),
-            )
+    pages, basis = 0, "题录"
+    pid = p["id"]
+    file = master.execute(
+        "SELECT * FROM paper_files WHERE paper_id=? ORDER BY id LIMIT 1", (pid,)
+    ).fetchone()
+    fid = file["id"] if file else None
+    path = file["path"] if file else ""
+    size = (file["size_bytes"] if file else 0) or 0
+    title = p["title"] or ""
+    fr, texts = current_pages(master, pid)
+    body = title + "\n" + (p["abstract"] or "")
+    if texts:
+        body += "\n" + "\n".join(r["text"] for r in texts)
+        fid, path, size = fr["id"], fr["path"], fr["size_bytes"] or 0
+        pages, basis = len(texts), "已解析页"
+    fname = Path(path).name if path else title
+    try:
+        year = int((p["published_at"] or "")[:4])
+    except ValueError:
+        year = SearchEngine._extract_year(fname)
+    if not year:
+        h = master.execute(
+            """SELECT json_extract(j.input_json,'$.year') FROM harvest_items i JOIN jobs j ON j.id=i.job
+            WHERE i.paper_id=? AND j.kind='collect_conference' ORDER BY j.id DESC LIMIT 1""",
+            (pid,),
+        ).fetchone()
+        year = h[0] if h else None
+    return (pid, title, fname, path, pages, size, None, year, body, len(body), "ok", fid, basis)
 
-        return workspace_signature(master)
+
+def fill_documents(c, master):
+    c.executescript("""CREATE TABLE docs(id INTEGER PRIMARY KEY,title TEXT,filename TEXT,path TEXT,
+      pages INTEGER,size_bytes INTEGER,cluster INTEGER,year INTEGER,text TEXT,text_len INTEGER,status TEXT,
+      file_id INTEGER,basis TEXT);""")
+    for p in master.execute("SELECT id,title,abstract,published_at FROM papers ORDER BY id"):
+        c.execute("INSERT INTO docs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", document(master, p))
 
 
 def progress(db, jid, percent, **details):
@@ -146,9 +105,12 @@ def parse_pending(db, jid, batch=None):
         AND (f.parse_status IS NULL OR f.parse_status='pending')"""
     args = ()
     if batch:
-        sql += """ AND (EXISTS (SELECT 1 FROM harvest_items h WHERE h.job=? AND h.vault_file=f.id AND h.state='done')
-               OR EXISTS (SELECT 1 FROM harvest_items h WHERE h.job=? AND h.vault_file IS NULL AND h.key=f.path AND h.state='done'))"""
-        args = (batch, batch)
+        batches = json.dumps(batch if isinstance(batch, list) else [batch])
+        sql += """ AND (EXISTS (SELECT 1 FROM harvest_items h WHERE h.job IN (SELECT value FROM json_each(?))
+                    AND h.vault_file=f.id AND h.state='done')
+               OR EXISTS (SELECT 1 FROM harvest_items h WHERE h.job IN (SELECT value FROM json_each(?))
+                    AND h.vault_file IS NULL AND h.key=f.path AND h.state='done'))"""
+        args = (batches, batches)
     with db.connect() as c:
         files = c.execute(sql + " ORDER BY f.id", args).fetchall()
     parsed = failed = empty = 0
@@ -157,7 +119,13 @@ def parse_pending(db, jid, batch=None):
     for i, f in enumerate(files):
         if time.monotonic() - last > 1:
             progress(
-                db, jid, 0.6 * i / len(files), stage="解析文件", completed=i, total=len(files), failed=failed
+                db,
+                jid,
+                0.6 * i / len(files),
+                stage="解析文件",
+                completed=i,
+                total=len(files),
+                failed=failed,
             )
             last = time.monotonic()
         try:
@@ -182,56 +150,6 @@ def parse_pending(db, jid, batch=None):
     return dict(parsed=parsed, failed=failed, empty=empty, errors=errors)
 
 
-def cluster(c, k):
-    if k == 0:
-        return
-    import numpy as np
-    from sklearn.cluster import KMeans, MiniBatchKMeans
-    from sklearn.feature_extraction.text import TfidfVectorizer
-    from threadpoolctl import threadpool_limits
-
-    ids = [r[0] for r in c.execute("SELECT docid FROM docstats WHERE doclen>0 ORDER BY docid")]
-    if not ids:
-        return
-    auto = k is None
-    if auto:
-        k = min(len(ids), 40, max(2, round(math.sqrt(len(ids)))))
-    elif k > len(ids):
-        raise ValueError(f"仅 {len(ids)} 篇有可用词项，请选自动聚类或将分组数调小。")
-    vectorizer = TfidfVectorizer(analyzer=tokenize, max_features=24000, sublinear_tf=True, dtype=np.float32)
-    matrix = vectorizer.fit_transform(
-        r[0] for r in c.execute("SELECT text FROM docs JOIN docstats ON id=docid WHERE doclen>0 ORDER BY id")
-    )
-    # Duplicate inputs (e.g. proceedings with only a shared title) cannot form separate themes.
-    # Stop as soon as there are enough distinct vectors, even on a very large corpus.
-    matrix.sort_indices()
-    distinct_rows = set()
-    for i in range(matrix.shape[0]):
-        left, right = matrix.indptr[i : i + 2]
-        distinct_rows.add((matrix.indices[left:right].tobytes(), matrix.data[left:right].tobytes()))
-        if len(distinct_rows) >= k:
-            break
-    k = min(k, len(distinct_rows))
-    names = vectorizer.get_feature_names_out()
-    with threadpool_limits(limits=1):
-        if len(ids) <= 512:
-            model = KMeans(n_clusters=k, random_state=42, n_init=10)
-        else:
-            model = MiniBatchKMeans(
-                n_clusters=k, random_state=42, n_init=3, batch_size=min(1024, len(ids)), reassignment_ratio=0
-            )
-        labels = model.fit_predict(matrix)
-        background = np.asarray(matrix.mean(axis=0)).ravel()
-    c.executemany("UPDATE docs SET cluster=? WHERE id=?", ((int(l), pid) for l, pid in zip(labels, ids)))
-    for i, center in enumerate(model.cluster_centers_):
-        # Prefer words characteristic of this group over vocabulary shared by the entire library.
-        distinct = center - background
-        weights = distinct if np.any(distinct > 1e-6) and k > 1 else center
-        terms = [str(names[n]) for n in weights.argsort()[::-1][:10] if weights[n] > 1e-6]
-        c.execute("INSERT INTO cluster_terms VALUES(?,?)", (i, json.dumps(terms, ensure_ascii=False)))
-    c.execute("CREATE INDEX members ON docs(cluster,text_len DESC,id)")
-
-
 def clusters(path):
     if not path:
         return []
@@ -244,45 +162,6 @@ def clusters(path):
         ]
 
 
-def publish(db, jid, params):
-    details = parse_pending(db, jid, params.get("batch")) if params.get("parse_pending") else {}
-    progress(db, jid, 0.62, stage="收集题录与正文", **details)
-    directory = db.path.resolve().parent / (
-        "search-" + hashlib.sha256(db.path.name.encode()).hexdigest()[:12]
-    )
-    directory.mkdir(exist_ok=True)
-    final = directory / f"edition-{jid}.sqlite3"
-    with TemporaryDirectory(dir=directory) as tmp:
-        staged = Path(tmp) / "search.db"
-        with closing(sqlite3.connect(staged)) as c:
-            signature = fill_documents(c, db, params)
-            progress(db, jid, 0.70, stage="建立全文索引", **details)
-            count = build_postings(c, c.execute("SELECT id,text FROM docs ORDER BY id"))
-            if not count:
-                raise ValueError("工作区还没有论文，请先采集或扫描目录。")
-            full = c.execute("SELECT count(*) FROM docs WHERE pages>0").fetchone()[0]
-            progress(db, jid, 0.88, stage="主题聚类", **details)
-            cluster(c, params.get("clusters"))
-            k = c.execute("SELECT count(distinct cluster) FROM docs").fetchone()[0]
-            c.commit()
-            if (
-                c.execute("PRAGMA quick_check").fetchone()[0] != "ok"
-                or count != c.execute("SELECT count(*) FROM docs").fetchone()[0]
-            ):
-                raise ValueError("索引校验失败")
-        os.replace(staged, final)
-    with db.connect() as c:
-        c.execute("BEGIN IMMEDIATE")
-        c.execute("INSERT INTO search_editions VALUES(?,?,?,?,?)", (jid, str(final), count, k, utc_now()))
-        c.execute("INSERT OR REPLACE INTO search_active VALUES(1,?)", (jid,))
-        store.finish(
-            c,
-            jid,
-            {"documents": count, "clusters": k, "fulltext": full, **details},
-            {**params, "signature": signature},
-        )
-
-
 def edition(db):
     with db.connect() as c:
         row = c.execute("SELECT path FROM search_editions e JOIN search_active a ON e.job=a.job").fetchone()
@@ -290,8 +169,9 @@ def edition(db):
 
 
 def search_file(path, query, **filters):
-    with SearchEngine(path) as engine, closing(readonly(path)) as ro:
+    with SearchEngine(path) as engine:
         result = engine.search(query, **filters)
+        ro = engine.connection
         for hit in result["results"]:
             hit.update(
                 dict(
@@ -301,3 +181,287 @@ def search_file(path, query, **filters):
                 )
             )
     return result
+
+
+def meta(c):
+    return dict(c.execute("SELECT key,value FROM meta"))
+
+
+def save_meta(c, **values):
+    c.executemany("INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)", values.items())
+
+
+def current(c):
+    return c.execute("""SELECT e.job,e.path FROM search_editions e
+                      JOIN search_active a ON e.job=a.job""").fetchone()
+
+
+def live(path):
+    from paperhub.storage import IndexUnavailable
+
+    try:
+        with closing(readonly(path)) as c:
+            return meta(c).get("schema") == "2"
+    except (IndexUnavailable, sqlite3.DatabaseError):
+        return False
+
+
+def reusable_edition(c, batch):
+    """No-op for a clean checkpoint, even if old download dates were corrected."""
+    row = current(c)
+    if not row or not live(row["path"]):
+        return None
+    if c.execute(
+        """SELECT 1 FROM harvest_items h JOIN paper_files f ON (h.vault_file=f.id OR
+            (h.vault_file IS NULL AND f.path=h.key)) WHERE h.job=? AND h.state='done'
+            AND f.file_type IN ('pdf','txt','md') AND coalesce(f.parse_status,'pending')='pending' LIMIT 1""",
+        (batch,),
+    ).fetchone():
+        return None
+    with closing(readonly(row["path"])) as ro:
+        mark = meta(ro)
+        if int(mark["seq"]) != changes.clock(c):
+            return None
+        if c.execute("SELECT automatic FROM search_policy").fetchone()[0]:
+            state = groups.state(ro, changes.threshold(c))
+            if state["pending"] or state["added"] >= state["trigger"]:
+                return None
+        return row["job"]
+
+
+def remove_terms(c, pid):
+    c.execute("UPDATE terms SET df=df-1 WHERE term IN (SELECT term FROM postings WHERE docid=?)", (pid,))
+    c.execute("DELETE FROM terms WHERE df=0 AND term IN (SELECT term FROM postings WHERE docid=?)", (pid,))
+    c.execute("DELETE FROM postings WHERE docid=?", (pid,))
+    c.execute("DELETE FROM docstats WHERE docid=?", (pid,))
+
+
+def add_terms(c, pid, text):
+    counts = Counter(tokenize_stream(text))
+    length = sum(counts.values())
+    c.execute("INSERT INTO docstats VALUES(?,?)", (pid, length))
+    c.executemany("INSERT INTO postings VALUES(?,?,?)", ((t, pid, n) for t, n in counts.items()))
+    c.executemany(
+        """INSERT INTO terms VALUES(?,1) ON CONFLICT(term) DO UPDATE SET df=df+1""",
+        ((term,) for term in counts),
+    )
+    return length
+
+
+def update_delta(c, master, jid, seq):
+    saved = meta(c)
+    count, total, full = int(saved["N"]), int(saved["total_tokens"]), int(saved["fulltext"])
+    ids = changes.dirty(master, int(saved["seq"]))
+    indexed = removed = inserted = 0
+    for pid in ids:
+        paper = master.execute(
+            "SELECT id,title,abstract,published_at FROM papers WHERE id=?", (pid,)
+        ).fetchone()
+        old = c.execute(
+            """SELECT d.text,d.pages,d.cluster,s.doclen FROM docs d
+                           JOIN docstats s ON s.docid=d.id WHERE d.id=?""",
+            (pid,),
+        ).fetchone()
+        doc = document(master, paper) if paper else None
+        if old and doc and old[0] == doc[8]:
+            full += int(doc[4] > 0) - int(old[1] > 0)
+            c.execute(
+                "UPDATE docs SET title=?,filename=?,path=?,pages=?,size_bytes=?,year=?,file_id=?,basis=? WHERE id=?",
+                (*doc[1:6], doc[7], doc[11], doc[12], pid),
+            )
+            continue
+        if old:
+            remove_terms(c, pid)
+            total -= old[3]
+            count -= 1
+            full -= int(old[1] > 0)
+            c.execute("DELETE FROM docs WHERE id=?", (pid,))
+        if doc:
+            c.execute("INSERT INTO docs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", doc)
+            total += add_terms(c, pid, doc[8])
+            count += 1
+            full += int(doc[4] > 0)
+            indexed += 1
+            inserted += int(old is None)
+            c.execute("INSERT OR IGNORE INTO topic_dirty VALUES(?)", (pid,))
+            c.execute(
+                """INSERT OR IGNORE INTO topic_growth SELECT ?
+                         WHERE NOT EXISTS(SELECT 1 FROM topic_base WHERE id=?)""",
+                (pid, pid),
+            )
+        else:
+            removed += int(old is not None)
+            c.execute("DELETE FROM topic_growth WHERE id=?", (pid,))
+            c.execute("DELETE FROM topic_dirty WHERE id=?", (pid,))
+    if min(count, total, full) < 0 or full > count:
+        raise ValueError("索引统计异常，请重建全文索引")
+    if ids:
+        save_meta(
+            c,
+            N=count,
+            total_tokens=total,
+            avgdl=total / count if count else 0,
+            fulltext=full,
+            seq=seq,
+            index_job=jid,
+            updated_at=utc_now(),
+        )
+    return dict(
+        index_mode="incremental", indexed=indexed, inserted=inserted, removed=removed, examined=len(ids)
+    )
+
+
+def group_update(c, jid, params, automatic, first):
+    legacy = params.get("mode") == "legacy"
+    if legacy or (automatic and first):
+        requested = params.get("clusters")
+        trained = groups.fit(c, jid, requested)
+        return dict(cluster_mode="fit" if trained else "off", trained=trained, assigned=0)
+    if not automatic:
+        return dict(cluster_mode="paused", trained=0, assigned=0)
+    assigned = groups.assign(c)
+    return dict(cluster_mode="assign" if assigned else "unchanged", trained=0, assigned=assigned)
+
+
+def summary(c, bp):
+    stats = meta(c)
+    state = groups.state(c, bp)
+    return dict(
+        documents=int(stats["N"]),
+        fulltext=int(stats["fulltext"]),
+        index_job=int(stats["index_job"]),
+        clusters=c.execute("SELECT count(distinct cluster) FROM docs").fetchone()[0],
+        seq=int(stats["seq"]),
+        topics=state,
+    )
+
+
+def policy(c):
+    row = c.execute("SELECT threshold_bp,automatic FROM search_policy WHERE id=1").fetchone()
+    return row[0], bool(row[1])
+
+
+def needs_training(state):
+    return bool(
+        state and (state["added"] >= state["trigger"] or (state["pending"] and not state["model_job"]))
+    )
+
+
+def queue_model(c, edition_id, state):
+    if policy(c)[1] and needs_training(state):
+        return store.enqueue_in(c, "cluster_rebuild", {"edition": edition_id, "automatic": True}, None)
+
+
+def publish(db, jid, params):
+    params = dict(params)
+    params.setdefault(
+        "mode", "legacy" if params.get("clusters") is not None and "batch" not in params else "incremental"
+    )
+    details = (
+        parse_pending(db, jid, params.get("batches", params.get("batch")))
+        if params.get("parse_pending")
+        else {}
+    )
+    progress(db, jid, 0.62, stage="更新变更论文", **details)
+    directory = store.search_root(db)
+    directory.mkdir(exist_ok=True)
+    with db.connect() as master, TemporaryDirectory(dir=directory) as tmp:
+        master.execute("BEGIN")
+        seq = changes.clock(master)
+        bp, automatic = policy(master)
+        active = current(master)
+        previous = active["path"] if active else None
+        modern = previous and live(previous)
+        incremental = params["mode"] == "incremental" and modern
+        target_id = active["job"] if incremental else jid
+        target = Path(previous) if incremental else directory / f"edition-{jid}.sqlite3"
+        work = target if incremental else Path(tmp) / "search.db"
+        with closing(sqlite3.connect(work, timeout=30)) as c:
+            if incremental:
+                c.execute("PRAGMA journal_mode=WAL")
+                c.execute("BEGIN IMMEDIATE")
+                details.update(update_delta(c, master, jid, seq))
+            else:
+                fill_documents(c, master)
+                progress(db, jid, 0.70, stage="建立全文索引", **details)
+                count = build_postings(c, c.execute("SELECT id,text FROM docs ORDER BY id"))
+                if not count:
+                    raise ValueError("工作区还没有论文，请先采集或扫描目录。")
+                full = c.execute("SELECT count(*) FROM docs WHERE pages>0").fetchone()[0]
+                groups.schema(c)
+                save_meta(c, schema=2, seq=seq, index_job=jid, updated_at=utc_now(), fulltext=full)
+                details.update(index_mode="full", indexed=count, examined=count, removed=0)
+                if modern and params["mode"] == "rebuild":
+                    with closing(readonly(previous)) as old:
+                        old.execute("BEGIN")
+                        groups.inherit(c, old, changes.dirty(master, int(meta(old)["seq"])))
+            progress(db, jid, 0.88, stage="更新主题归属", **details)
+            first = not c.execute("SELECT 1 FROM topic_model").fetchone()
+            c.execute("SAVEPOINT groups_update")
+            try:
+                details.update(group_update(c, jid, params, automatic, first))
+            except Exception as exc:
+                c.execute("ROLLBACK TO groups_update")
+                if params["mode"] == "legacy":
+                    raise
+                details.update(cluster_mode="failed", cluster_error=str(exc), trained=0, assigned=0)
+            c.execute("RELEASE groups_update")
+            details.update(summary(c, bp))
+            if not incremental and c.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                raise ValueError("索引校验失败")
+            c.commit()
+        if not incremental:
+            os.replace(work, target)
+
+    with db.connect() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if not incremental:
+            c.execute(
+                "INSERT INTO search_editions VALUES(?,?,?,?,?)",
+                (jid, str(target), details["documents"], details["clusters"], utc_now()),
+            )
+            c.execute("INSERT OR REPLACE INTO search_active VALUES(1,?)", (jid,))
+        else:
+            c.execute(
+                "UPDATE search_editions SET docs=?,clusters=? WHERE job=?",
+                (details["documents"], details["clusters"], target_id),
+            )
+        if not details.get("cluster_error") and details["cluster_mode"] != "off":
+            details["cluster_job"] = queue_model(c, target_id, details["topics"])
+        details["edition"] = target_id
+        store.finish(c, jid, details, {**params, "seq": seq})
+
+
+def recluster(db, jid, params):
+    """Run as a separate job. A fitting failure leaves scores and existing labels intact."""
+    with db.connect() as master:
+        active = current(master)
+        bp, automatic = policy(master)
+    if not active or active["job"] != params["edition"] or not live(active["path"]):
+        raise ValueError("索引版本已变化，请在当前版本重新聚类")
+    progress(db, jid, 0.1, stage="按现有词频重新聚类")
+    with closing(sqlite3.connect(active["path"], timeout=30)) as c:
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("BEGIN IMMEDIATE")
+        state = groups.state(c, bp)
+        if params.get("automatic") and (
+            not automatic or (state["model_job"] and not needs_training(state))
+        ):
+            mode, trained = "unchanged", 0
+        else:
+            requested = params.get("clusters", state["requested"])
+            trained = groups.fit(c, jid, requested)
+            mode = "fit"
+        details = dict(
+            **summary(c, bp),
+            index_mode="unchanged",
+            indexed=0,
+            cluster_mode=mode,
+            trained=trained,
+            assigned=0,
+            edition=active["job"],
+        )
+        c.commit()
+    with db.connect() as c:
+        c.execute("UPDATE search_editions SET clusters=? WHERE job=?", (details["clusters"], active["job"]))
+        store.finish(c, jid, details, params)

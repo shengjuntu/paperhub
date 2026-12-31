@@ -166,12 +166,7 @@ def finish(db, jid, p):
             if reused:
                 summary["reused_index"] = reused
             else:
-                summary["index_job"] = discovery.enqueue_in(
-                    c=c,
-                    kind="search_build",
-                    params={"parse_pending": True, "clusters": None, "batch": jid},
-                    tid=None,
-                )
+                summary["index_job"] = discovery.enqueue_scan(c, jid)
         if status == "success" and p["source"] == "zotero":
             scope = sources.collection_scope(p)
             run = c.execute(

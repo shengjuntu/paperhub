@@ -164,7 +164,7 @@ def mount(app, db):
                 for r in c.execute("""SELECT j.id,j.kind,j.status,
                 (SELECT count(*) FROM harvest_items h WHERE h.job=j.id) total,
                 (SELECT count(*) FROM harvest_items h WHERE h.job=j.id AND h.state!='pending') done
-                FROM jobs j WHERE j.kind in ('collect_local','collect_adopt','search_build')
+                FROM jobs j WHERE j.kind in ('collect_local','collect_adopt','search_build','cluster_rebuild')
                 AND j.status IN ('running','pending') ORDER BY j.id LIMIT 15""")
             ]
             last = c.execute(
