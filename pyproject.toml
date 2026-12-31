@@ -4,10 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperhub"
-version = "0.8.2"
+version = "0.9.0"
 description = "PaperHub local paper collection, discovery and review workspace"
 requires-python = ">=3.10"
 dependencies = [
+  "tzdata>=2024.1",
   "PyYAML>=6.0.1",
   "fastapi>=0.115,<0.142",
   "uvicorn>=0.30.0",

@@ -1,14 +1,11 @@
 """Evidence is captured before copying. A file timestamp is never a confirmed download."""
 
 import configparser
-from contextlib import closing
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 import json
 import os
-from pathlib import Path
-import sqlite3
 import sys
-from urllib.parse import urlsplit, urlunsplit, unquote
+from urllib.parse import urlsplit, urlunsplit
 
 UTC = timezone.utc
 
@@ -115,83 +112,20 @@ def browser_records(filename, root):
     if not filename:
         return {}
     result = {}
+    from . import browsers
+
     base = os.path.normcase(os.path.abspath(root))
-
-    def add(filename, row):
-        key = os.path.normcase(os.path.normpath(filename))
+    _, rows = browsers.read(filename)
+    for item in rows:
+        key = os.path.normcase(os.path.normpath(item["target"]))
         if key.lower().endswith(".pdf") and key.startswith(base.rstrip(os.sep) + os.sep):
-            result.setdefault(key, []).append(row)
-
-    def stamp(value, chrome):
-        if not value or not isinstance(value, (int, float)) or value <= 0:
-            return None
-        try:
-            if chrome:
-                return iso(datetime(1601, 1, 1, tzinfo=UTC) + timedelta(microseconds=value))
-            return iso(datetime.fromtimestamp(value / 1000, UTC))
-        except (OverflowError, ValueError, OSError):
-            return None
-
-    try:
-        with closing(
-            sqlite3.connect(Path(filename).resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
-        ) as c:
-            c.execute("PRAGMA query_only=ON")
-            c.execute("PRAGMA trusted_schema=OFF")
-            cols = {x[1] for x in c.execute("PRAGMA table_info(downloads)")}
-            if {"target_path", "end_time", "state", "total_bytes"}.issubset(cols):
-                extra = [key if key in cols else "NULL" for key in ("start_time", "hash", "referrer")]
-                sql = (
-                    "SELECT target_path,end_time,total_bytes,"
-                    + ",".join(extra)
-                    + " FROM downloads WHERE state=1 AND end_time>0"
-                )
-                for path, end, size, start, digest, ref in c.execute(sql):
-                    if not path or not stamp(end, True):
-                        continue
-                    h = digest.hex() if isinstance(digest, bytes) and len(digest) == 32 else None
-                    add(
-                        path,
-                        dict(
-                            tool="Chromium",
-                            start=stamp(start, True),
-                            end=stamp(end, True),
-                            size=size,
-                            sha=h,
-                            referrer=clean_url(ref),
-                        ),
-                    )
+            # Keep the 0.8 scan fingerprint stable. Global history imports are independent.
+            if item["tool"] == "Firefox":
+                row = {k: item[k] for k in ("tool", "end", "size", "url")}
             else:
-                sql = """SELECT p.url,max(CASE WHEN t.name='downloads/destinationFileURI' THEN a.content END),
-                       max(CASE WHEN t.name='downloads/metaData' THEN a.content END)
-                       FROM moz_annos a JOIN moz_anno_attributes t ON t.id=a.anno_attribute_id
-                       JOIN moz_places p ON p.id=a.place_id WHERE t.name IN ('downloads/metaData','downloads/destinationFileURI')
-                       GROUP BY p.id"""
-                for url, target, meta in c.execute(sql):
-                    if not target or not meta:
-                        continue
-                    try:
-                        d = json.loads(meta)
-                    except (TypeError, ValueError):
-                        continue
-                    if not isinstance(d, dict) or d.get("state") != 1 or not stamp(d.get("endTime"), False):
-                        continue
-                    path = unquote(urlsplit(target).path)
-                    if os.name == "nt":
-                        path = path.lstrip("/").replace("/", "\\")
-                    add(
-                        path,
-                        dict(
-                            tool="Firefox",
-                            end=stamp(d["endTime"], False),
-                            size=d.get("fileSize"),
-                            url=clean_url(url),
-                        ),
-                    )
-    except (sqlite3.Error, OSError, ValueError) as exc:
-        raise ValueError(
-            "无法读取所选下载记录副本。请提供完整的 Chrome / Edge History 或 Firefox places.sqlite，或清空该选项。"
-        ) from exc
+                row = {k: item[k] for k in ("start", "end", "size", "sha", "referrer")}
+                row["tool"] = "Chromium"
+            result.setdefault(key, []).append(row)
     return result
 
 

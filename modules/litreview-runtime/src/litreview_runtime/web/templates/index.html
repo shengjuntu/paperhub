@@ -4,15 +4,16 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>PaperHub · 论文库</title>
-  <link rel="stylesheet" href="/static/style.css?v=082" />
-{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=082" />{% endif %}
-  <link rel="stylesheet" href="/static/workspace.css?v=082" />
-  <link rel="stylesheet" href="/static/vault.css?v=082" />
+  <link rel="stylesheet" href="/static/style.css?v=090" />
+{% if request.app.state.paperhub_harvest %}<link rel="stylesheet" href="/static/inbox.css?v=090" />{% endif %}
+  <link rel="stylesheet" href="/static/workspace.css?v=090" />
+  <link rel="stylesheet" href="/static/vault.css?v=090" />
+  <link rel="stylesheet" href="/static/recovery.css?v=090" />
 </head>
 <body>
   <header class="topbar">
     <div class="logo"><svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M4 9 16 3l12 6-12 6z" fill="#68e3c7"/><path d="m4 15 12 6 12-6M4 21l12 6 12-6" stroke="#68e3c7" stroke-width="3" stroke-linejoin="round"/></svg>
-    <h1>PaperHub</h1><span class="version">v0.8.2</span></div>
+    <h1>PaperHub</h1><span class="version">v0.9.0</span></div>
     <div class="row"><button class="ghost" id="refresh">刷新</button><button data-open="conf">＋ 采集论文</button></div>
   </header>
   <main class="layout">
@@ -28,6 +29,7 @@
       <button class="nav" data-tab="search">题录与片段</button>
       <button class="nav" data-tab="clusters">主题聚类</button>
       <button class="nav" data-tab="timeline">论文时间线</button>
+      {% if request.app.state.paperhub_harvest %}<button class="nav" data-tab="recovery">时间恢复分析</button>{% endif %}
       <div class="navgroup">研究工具</div>
       <button class="nav" data-tab="radar">论文雷达</button>
       <button class="nav" data-tab="survey">专题综述</button>
@@ -186,16 +188,24 @@
         <div class="indexNotice" id="clusterNotice"></div>
         <div id="clustersCards"></div><div id="clusterMembers"></div>
       </section>
+      {% if request.app.state.paperhub_harvest %}{% include "recovery.html" %}{% endif %}
       <section id="tab-timeline" class="tab">
-        <div class="section-head"><div><h2>论文时间线</h2><p>选择日期来源和统计粒度，点击时间段查看论文。</p></div></div>
+        <div class="section-head"><div><h2>论文时间线</h2><p>选择日期来源和统计粒度，点击时间段查看论文。</p></div><button class="ghost" data-open="recovery">时间恢复分析</button></div>
         <div class="card">
           <div class="row wrap between">
             <div class="row wrap">
-              <select id="tlBasis" aria-label="日期来源"><option value="added">入库时间</option><option value="modified">文件修改时间</option><option value="published">论文发表时间</option></select>
+              <select id="tlBasis" aria-label="日期来源">
+                <option value="downloaded">首次下载时间</option><option value="last_download">最近下载时间</option><option value="downloads">全部下载事件</option>
+                <option value="added">入库时间</option><option value="modified">文件修改时间</option><option value="published">论文发表时间</option></select>
               <select id="tlGran" aria-label="统计粒度"><option value="year">按年</option><option value="month" selected>按月</option><option value="week">按周</option><option value="day">按日</option></select>
               <button id="tlBtn" class="ghost">刷新统计</button>
             </div>
             <strong id="tlTotal"></strong>
+          </div>
+          <div class="row wrap" id="tlDownloads">
+            <select id="tlRoot" aria-label="下载时间线来源目录"><option value="">全部来源目录</option></select>
+            <select id="tlBrowser" aria-label="下载工具"><option value="">全部下载工具</option><option>Chrome</option><option>Edge</option><option>Firefox</option><option>Chromium</option><option>PaperHub</option></select>
+            <select id="tlZone" aria-label="下载时间显示时区"><option value="Asia/Shanghai">中国标准时间</option><option value="UTC">UTC</option></select>
           </div>
           <div class="hint" id="tlHint"></div>
           <div id="tlBars"></div>
@@ -250,7 +260,7 @@
     </section>
   </main>
   <script>window.hasLiteParse = {{ "true" if request.app.state.has_liteparse else "false" }}; window.INITIAL_PAPER_ID = {{ paper_id | default('null') }};</script>
-  <script src="/static/app.js?v=082"></script><script src="/static/library.js?v=082"></script>
-{% if request.app.state.paperhub_harvest %}<script src="/static/vault.js?v=082"></script><script src="/static/harvest.js?v=082"></script><script src="/static/discovery.js?v=082"></script><script src="/static/reviews.js?v=082"></script><script src="/static/training.js?v=082"></script><script src="/static/inbox.js?v=082"></script>{% endif %}
+  <script src="/static/app.js?v=090"></script><script src="/static/library.js?v=090"></script>
+{% if request.app.state.paperhub_harvest %}<script src="/static/recovery.js?v=090"></script><script src="/static/vault.js?v=090"></script><script src="/static/harvest.js?v=090"></script><script src="/static/discovery.js?v=090"></script><script src="/static/reviews.js?v=090"></script><script src="/static/training.js?v=090"></script><script src="/static/inbox.js?v=090"></script>{% endif %}
 </body>
 </html>

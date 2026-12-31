@@ -72,7 +72,7 @@
     data=d;
     if(sid&&!pick())reset(null);
     const v=d.stats;
-    $('vStats').innerHTML=[['来源目录',d.items.length],['托管 PDF',v.documents],['来源记录',v.locations],['已确认下载时间',v.confirmed]].map(([k,x])=>`<div class="stat"><span>${k}</span><strong class="num">${x}</strong></div>`).join('');
+    $('vStats').innerHTML=[['来源目录',d.items.length],['托管 PDF',v.documents],['来源记录',v.locations],['已确认时间的 PDF',v.confirmed]].map(([k,x])=>`<div class="stat"><span>${k}</span><strong class="num">${x}</strong></div>`).join('');
     $('vStorage').textContent=fmtBytes(v.bytes)+' · '+d.storage;
     $('vAll').disabled=!d.items.some(s=>s.enabled)||d.running.some(r=>r.kind==='collect_local');
     $('vSources').innerHTML=d.items.map(s=>{
@@ -100,7 +100,7 @@
   function file(r){
     const e=r.evidence;
     const title=r.source?r.rel.split('/').pop():r.title;
-    const desc=r.downloaded?'下载完成 '+stamp(r.downloaded):r.candidate?'候选时间 '+stamp(r.candidate):'下载时间未知';
+    const desc=r.first_confirmed?'该 PDF 首次确认下载 '+stamp(r.first_confirmed):r.downloaded?'下载完成 '+stamp(r.downloaded):r.candidate?'候选时间 '+stamp(r.candidate):'下载时间未知';
     const from=({paperhub:'PaperHub 下载',browser_hash:'浏览器记录 · 摘要匹配',browser_path_size:'浏览器记录 · 路径与大小匹配',ambiguous:'多条候选，待核实'})[e.time_source]||'缺少可靠下载记录';
     return `<article class="vFile"><div class="vFileHead">
       <a class="paperLink" data-paper-id="${r.paper_id}" href="/paper/${r.paper_id}">${esc(title)}</a>
@@ -109,7 +109,8 @@
       <div class="meta">${esc(r.source_name||r.kind)} · ${fmtBytes(r.size)} · ${esc(desc)}${!r.downloaded&&e.original_modified_at?' · 原修改 '+esc(stamp(e.original_modified_at)):''}</div>
       <details><summary>来源与时间证据</summary><dl class="vData">
         ${field('原始位置',r.original)}${field('相对路径',r.rel)}${field('来源设备',r.device)}
-        ${field('判断依据',from)}${field('下载开始',e.download_started_at&&stamp(e.download_started_at))}
+        ${field('该 PDF 首次确认下载',r.first_confirmed&&stamp(r.first_confirmed))}
+        ${field('扫描时的时间依据',from)}${field('下载开始',e.download_started_at&&stamp(e.download_started_at))}
         ${field('原创建时间',stamp(e.original_created_at))}${field('原修改时间',stamp(e.original_modified_at))}
         ${field('托管时间',stamp(r.captured))}${field('来源链接',e.url)}${field('来源页面',e.referrer)}
         ${field('PDF 标题',r.meta.pdf?.title)}${field('PDF 创建字段',r.meta.pdf?.creationDate)}

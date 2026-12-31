@@ -13,11 +13,11 @@
 
   function item(row){
     return '<div class="item"><a class="paperLink" data-paper-id="'+Number(row.paper_id)+'" href="/paper/'+Number(row.paper_id)+'">'+
-      esc(row.title||row.filename)+'</a><div class="meta">'+[row.date,row.source,row.year,row.basis,row.pages?row.pages+' 页':''].filter(Boolean).map(esc).join(' · ')+'</div></div>';
+      esc(row.title||row.filename)+'</a><div class="meta">'+[row.date?.replace?.("T"," ")||row.date,row.browser||row.source,row.target,row.year,row.basis,row.pages?row.pages+' 页':''].filter(Boolean).map(esc).join(' · ')+'</div></div>';
   }
   function results(box,title,d,page,load,extra=''){
     const pages=Math.max(1,Math.ceil(d.total/25));
-    box.innerHTML='<section class="card"><div class="row wrap between"><h3>'+esc(title)+' · '+d.total+' 篇</h3>'+extra+'</div>'+
+    box.innerHTML='<section class="card"><div class="row wrap between"><h3>'+esc(title)+' · '+d.total+(d.unit==='event'?' 次':' 篇')+'</h3>'+extra+'</div>'+
         d.items.map(item).join('')+'<div class="row pager"></div></section>';
     if(pages===1)return;
     const pager=box.querySelector('.pager');
@@ -26,18 +26,47 @@
     pager.lastElementChild.onclick=invoke(()=>load(page+1));
   }
 
+  const zones=$('tlZone');
+  const clientZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if(clientZone&&!['Asia/Shanghai','UTC'].includes(clientZone))zones.add(new Option('本地 · '+clientZone,clientZone));
+  zones.value=clientZone||'Asia/Shanghai';
   async function timeline(){
     const seq=++chartSeq;
     const basis=$('tlBasis').value, gran=$('tlGran').value;
-    const path='/v1/hub/timeline?basis='+basis+'&granularity='+gran;
+    const isDownload=['downloaded','last_download','downloads'].includes(basis);
+    $('tlDownloads').hidden=!isDownload;
+    const p=new URLSearchParams({basis,granularity:gran});
+    if(isDownload){
+      p.set('tz',zones.value);
+      const root=$('tlRoot'),prior=root.value;
+      if(prior)p.set('sid',prior);
+      if($('tlBrowser').value)p.set('browser',$('tlBrowser').value);
+      const {roots}=await getJSON('/v1/downloads/sources');
+      if(seq!==chartSeq)return;
+      root.replaceChildren(new Option('全部来源目录',''));
+      for(const r of roots)root.add(new Option(r.name+' · '+r.root,r.id));
+      root.value=prior;
+    }
+    const path='/v1/hub/timeline?'+p;
     const d=await getJSON(path);
     if(seq!==chartSeq)return;
     $('tlPapers').replaceChildren();
-    $('tlTotal').textContent=d.total+' 篇 · '+d.periods+' 个时间段';
-    $('tlHint').textContent=({added:'首次进入工作区的日期。重新扫描同一篇论文不会重复计数。',modified:'每篇取最近的文件修改日期。文件复制或修改可能改变这一日期。',published:'使用题录记载的发表日期。只有年份时请按年查看。'})[basis]+' 统一按 UTC 统计。'+(d.missing?'缺少对应日期或精度不足 '+d.missing+' 篇。':'');
+    $('tlTotal').textContent=d.total+(d.unit==='event'?' 次':' 篇')+' · '+d.periods+' 个时间段';
+    const explanation={
+      added:'首次进入工作区的日期。重新扫描同一篇论文不会重复计数。',
+      modified:'每篇取最近的文件修改日期。文件复制或修改可能改变这一日期。',
+      published:'使用题录记载的发表日期。只有年份时请按年查看。',
+      downloaded:'每篇托管论文取最早已确认的下载完成时间。更早的下载记录可能已经丢失。',
+      last_download:'每篇托管论文取最近已确认的下载完成时间。',
+      downloads:'按已确认的下载次数统计。同一论文多次下载分别计数，重复导入历史不增加次数。'
+    };
+    $('tlHint').textContent=explanation[basis]+(isDownload?
+      ' 按 '+d.tz+' 统计。当前范围内缺少已确认下载的论文 '+d.missing+' 篇。':
+      ' 统一按 UTC 统计。'+(d.missing?'缺少对应日期或精度不足 '+d.missing+' 篇。':''));
     const max=d.timeline.reduce((a,r)=>Math.max(a,r.count),1);
     $('tlBars').innerHTML=d.timeline.reverse().map(r=>'<button class="tlrow" data-period="'+esc(r.period)+'"><span class="tlp">'+esc(r.period)+'</span><span class="tlbar" style="width:'+Math.max(.5,r.count*100/max)+'%"></span><span class="tlc">'+r.count+'</span></button>').join('')
-      ||(d.missing?'没有符合条件的时间记录，可以切换日期来源。':'还没有论文。'+action('扫描目录','conf'));
+      ||(isDownload?'当前范围内没有已确认的下载。 '+action('导入下载历史','recovery')+' '+action('扫描目录','vault'):
+        d.missing?'没有符合条件的时间记录，可以切换日期来源。':'还没有论文。'+action('扫描目录','conf'));
     $('tlBars').onclick=invoke(async e=>{
       const button=e.target.closest('[data-period]');
       if(!button)return;
@@ -51,7 +80,8 @@
       await load(1);
     });
   }
-  $('tlBtn').onclick=$('tlGran').onchange=$('tlBasis').onchange=invoke(timeline);
+  $('tlBtn').onclick=invoke(timeline);
+  for(const id of ['tlGran','tlBasis','tlZone','tlRoot','tlBrowser'])$(id).onchange=invoke(timeline);
 
   async function members(id,page=1){
     const seq=++memberSeq;

@@ -82,3 +82,58 @@ def timeline(db, granularity="month", basis="added", period=None, page=1, page_s
         periods=len(counts),
         timeline=[dict(period=k, count=counts[k]) for k in sorted(counts)],
     )
+
+
+def downloads(db, granularity, basis, period, page, page_size, tz, sid, browser):
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+    from paperhub.vault.recovery import verified
+
+    try:
+        zone = ZoneInfo(tz)
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValueError("时区不可用，请选择 UTC 或检查 tzdata 安装。") from exc
+    by_event = basis == "downloads"
+    selected, matched = {}, set()
+    with db.connect() as c:
+        c.execute("BEGIN")
+        papers = c.execute(
+            """SELECT count(DISTINCT e.paper_id) FROM vault_events e
+            JOIN papers p ON p.id=e.paper_id WHERE (? IS NULL OR e.source=?)""",
+            (sid, sid),
+        ).fetchone()[0]
+        for row in verified(c, sid, browser):
+            pid = row["paper_id"]
+            matched.add(pid)
+            key = row["event_id"] if by_event else pid
+            if key not in selected or basis == "last_download":
+                selected[key] = row
+    counts, records = Counter(), []
+    for row in selected.values():
+        dt = utc(row["completed"])
+        if not isinstance(dt, datetime):
+            continue
+        local = dt.astimezone(zone)
+        key = bucket(local, granularity)
+        counts[key] += 1
+        if key == period:
+            records.append(dict(dict(row), date=local.isoformat(timespec="seconds")))
+    if period:
+        records.sort(key=lambda r: (r["completed"], r["event_id"]), reverse=True)
+        return dict(
+            period=period,
+            total=len(records),
+            items=records[(page - 1) * page_size : page * page_size],
+            page=page,
+            tz=tz,
+            unit="event" if by_event else "paper",
+        )
+    return dict(
+        basis=basis,
+        granularity=granularity,
+        tz=tz,
+        unit="event" if by_event else "paper",
+        total=sum(counts.values()),
+        missing=papers - len(matched),
+        periods=len(counts),
+        timeline=[dict(period=k, count=counts[k]) for k in sorted(counts)],
+    )

@@ -262,6 +262,8 @@ def test_remote_bytes_dedup_with_local(workspace, tmp_path, monkeypatch):
     assert stats["confirmed"] == 1 and stats["locations"] == 2 and stats["documents"] == 1
     assert len(list((db.path.parent / "raw").rglob("*.pdf"))) == 1
     assert c.get(V + "/browse").json()["items"][0]["evidence"]["download_started_at"]
+    assert c.get("/v1/downloads/analysis").json()["by_browser"] == {"PaperHub": 1}
+    assert c.get("/v1/hub/timeline?basis=downloads").json()["total"] == 1
 
 
 def test_sync_endpoint_uses_managed_file(workspace, tmp_path):

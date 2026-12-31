@@ -26,7 +26,7 @@ def scan(db, client, root, prepare=True):
 
 def test_fresh_routes_without_secondary_database(workspace):
     _, c = workspace
-    assert c.get("/health").json()["version"] == "0.8.2"
+    assert c.get("/health").json()["version"] == "0.9.0"
     page = c.get("/")
     assert page.status_code == 200
     assert all(label in page.text for label in ("本地目录", "主题聚类", "论文时间线", "全文检索"))

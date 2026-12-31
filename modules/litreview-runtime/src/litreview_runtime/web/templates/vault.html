@@ -5,7 +5,7 @@
   </div>
   <div id="vStats" class="vStats"></div>
   <section class="card vCard">
-    <div class="row between wrap"><h3>来源目录</h3><button class="small ghost" data-open="jobs">查看任务</button></div>
+    <div class="row between wrap"><h3>来源目录</h3><div class="row wrap"><button class="small ghost" data-open="recovery">时间恢复分析</button><button class="small ghost" data-open="jobs">查看任务</button></div></div>
     <p class="hint">日常扫描只读取新增或有变化的 PDF。全量校验会逐份读取原件和托管副本，适合迁移后或怀疑文件损坏时使用。</p>
     <div id="vSources"></div>
     <div class="vFoot"><span id="vStorage"></span><a href="/v1/vault/manifest" download>导出来源清单</a></div>
@@ -39,9 +39,9 @@
       <details id="vSkipBox"><summary>可选 · 排除子目录</summary>
         <label>每行一个相对路径<textarea id="vSkip" rows="3" placeholder="临时文件&#10;ASR/备份"></textarea></label>
       </details>
-      <details id="vAdvanced"><summary>可选 · 补充浏览器下载时间</summary>
+      <details id="vAdvanced"><summary>可选 · 随目录扫描单份历史</summary>
         <label>下载历史数据库副本路径<input id="vHistory" placeholder="Chrome / Edge 的 History 或 Firefox 的 places.sqlite"></label>
-        <p class="hint">可留空。仅在指定后读取本目录的下载记录。使用关闭浏览器后复制的数据库，副本放在来源目录之外。路径和大小相符只作候选，摘要匹配才确认时间。</p>
+        <p class="hint">多浏览器请用“时间恢复分析”，此处可留空。仅在指定后读取本目录的下载记录。使用关闭浏览器后复制的数据库，副本放在来源目录之外。路径和大小相符只作候选，摘要匹配才确认时间。</p>
       </details>
       <p id="vFormError" class="error" role="alert" hidden></p>
       <div class="row wrap vEnd"><button class="ghost" value="save">仅保存</button><button value="scan" id="vSaveScan">保存并扫描</button></div>

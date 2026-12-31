@@ -14,7 +14,7 @@ from uuid import uuid4
 from litreview_runtime.db import utc_now
 from litreview_runtime.local_scan import infer_paper_from_path, sha256_file
 
-from . import catalog, evidence
+from . import catalog, evidence, downloads
 from .incremental import remember, revision
 
 
@@ -219,12 +219,13 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
                          discovered_at,parse_status,managed_rel) VALUES(?,?,?,?,'pdf',?,?,?,'pending',?)""",
                 (pid, display, sha, st.st_size, birth, modified, stamp, managed),
             ).lastrowid
+        uid = uuid4().hex
         event = c.execute(
             """INSERT INTO vault_events(uid,source,folder,rel,sha,paper_id,file_id,job,
                  kind,original,device,root,captured,downloaded,candidate,evidence,stamp)
                  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
-                uuid4().hex,
+                uid,
                 sid,
                 folder,
                 rel,
@@ -243,6 +244,7 @@ def record(db, path, p, job=None, *, pid=None, remote=None, existing=None):
                 fingerprint,
             ),
         ).lastrowid
+        downloads.capture(c, uid, original, sha, st.st_size, info)
         if not remote:
             remember(c, event, p, path, st, target)
         if remote:

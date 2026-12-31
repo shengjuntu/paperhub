@@ -36,8 +36,10 @@ def create_app(config_path: str | None = None, db_path_arg: str | None = None) -
     app.state.has_liteparse = find_spec("liteparse") is not None
     harvest(app, db)
     from .vault.api import mount as vault
+    from .vault.recovery import mount as recovery
 
     vault(app, db)
+    recovery(app, db)
     discovery(app, db, cfg)
     reviews(app, db, cfg)
     training(app, db, cfg)
@@ -54,11 +56,23 @@ def create_app(config_path: str | None = None, db_path_arg: str | None = None) -
     @app.get("/v1/hub/timeline")
     def distribution(
         granularity: Literal["day", "week", "month", "year"] = "month",
-        basis: Literal["added", "modified", "published"] = "added",
+        basis: Literal[
+            "added", "modified", "published", "downloaded", "last_download", "downloads"
+        ] = "added",
+        tz: str = Query("UTC", max_length=100),
+        sid: int | None = None,
+        browser: Literal["", "Chrome", "Edge", "Firefox", "Chromium", "PaperHub"] = "",
         period: str | None = Query(None, max_length=12),
         page: int = Query(1, ge=1),
         page_size: int = Query(25, ge=1, le=100),
     ):
+        if basis in ("downloaded", "last_download", "downloads"):
+            from fastapi import HTTPException
+
+            try:
+                return timeline.downloads(db, granularity, basis, period, page, page_size, tz, sid, browser)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
         return timeline.timeline(db, granularity, basis, period, page, page_size)
 
     return app

@@ -50,6 +50,10 @@ def init(db):
         db._ensure_column(c, "harvest_runs", "skipped_pdf", "INTEGER NOT NULL DEFAULT 0")
         c.execute("CREATE INDEX IF NOT EXISTS harvest_vault_file ON harvest_items(job,vault_file)")
 
+    from . import downloads
+
+    downloads.init(db)
+
 
 def validate_root(db, raw):
     if not str(raw).strip():

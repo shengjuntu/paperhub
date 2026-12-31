@@ -156,7 +156,7 @@ def mount(app, db):
                 c.execute("""SELECT (SELECT count(*) FROM vault_blobs) documents,
                      (SELECT coalesce(sum(size),0) FROM vault_blobs) bytes,
                      (SELECT count(*) FROM vault_events WHERE current=1) locations,
-                     (SELECT count(*) FROM vault_events WHERE current=1 AND downloaded IS NOT NULL) confirmed,
+                     (SELECT count(DISTINCT sha) FROM time_evidence WHERE method IN ('hash','paperhub')) confirmed,
                      (SELECT count(*) FROM paper_files WHERE file_type='pdf' AND managed_rel IS NULL) pending""").fetchone()
             )
             running = [
@@ -236,6 +236,9 @@ def mount(app, db):
                 row = dict(r)
                 for key in ("meta", "evidence"):
                     row[key] = json.loads(row[key])
+                row["first_confirmed"] = c.execute("""SELECT min(d.completed)
+                    FROM time_evidence t JOIN download_events d ON d.id=t.event
+                    WHERE t.sha=? AND t.method IN ('hash','paperhub')""", (row["sha"],)).fetchone()[0]
                 items.append(row)
             return dict(total=count, page=page, items=items, directories=dirs)
 
