@@ -269,6 +269,5 @@ let policyEdited=false, modelEdited=false, baseCount=0, viewStamp='';
     if(current==='radar')await Promise.all([loadRadar(),loadScoringOverview(),loadTriageRuns()]);
     if(['dashboard','index','fulltext','clusters','jobs'].includes(current))await refresh();
   }));
-  current='dashboard';
-  invoke(refresh)();
+  current='inbox';
 })();

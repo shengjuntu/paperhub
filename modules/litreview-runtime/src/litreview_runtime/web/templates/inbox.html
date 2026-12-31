@@ -1,20 +1,33 @@
-<section class="section-head"><h2>论文收件箱</h2><button data-open="files" class="ghost">文件与解析</button></section>
 <div id="ibNotice" role="status" aria-live="polite"></div>
 <div class="ibShell">
- <aside class="ibFacet" aria-label="论文筛选">
-  <label>会议范围<select id="ibYear"><option value="">全部论文</option></select></label>
+ <aside class="ibFacet" id="ibFacet" aria-label="筛选与时间线">
   <div id="ibViews"></div>
-  <details open id="ibSessionsBox" hidden><summary>分会场</summary><input id="ibFindSession" type="search" aria-label="查找分会场" placeholder="查找分会场"><div id="ibSessions"></div></details>
+  <div class="ibTimeHeader"><strong><svg><use href="#i-time"/></svg>时间线</strong>
+    <button id="ibReset" title="取消时间筛选">全部</button></div>
+  <select id="ibBasis" aria-label="时间依据">
+   <option value="auto">下载优先 · 入库补充</option><option value="downloaded">仅按下载时间</option><option value="added">按入库时间</option>
+  </select>
+  <div id="ibDates"></div>
+  <button id="ibStatus" data-open="files" title="查看文件与解析" hidden></button>
  </aside>
- <div class="ibCenter">
-  <form id="ibSearch"><input id="ibQuery" type="search" aria-label="检索论文" placeholder="检索题名、作者、摘要或编号"><button class="ghost">搜索</button></form>
-  <div class="ibTools"><strong id="ibScope"></strong><label><input id="ibAll" type="checkbox"> 本页</label><span id="ibRange"></span><button class="ghost" id="ibPrev" aria-label="收件箱上一页">‹</button><button class="ghost" id="ibNext" aria-label="收件箱下一页">›</button></div>
-  <div id="ibBulk" hidden><span id="ibSelected"></span> <select id="ibTopic" aria-label="研究专题"></select> <button id="ibAdd">纳入专题</button>
-  <button class="ghost" data-ib-bulk="read">已读</button><button class="ghost" data-ib-bulk="unread">未读</button>
-  <button class="ghost" data-ib-bulk="star">加星</button><button class="ghost" data-ib-bulk="unstar">移除星标</button></div>
+ <section class="ibCenter" aria-label="论文列表">
+  <div class="ibHead">
+    <div class="ibTop"><button id="ibToggle" class="iconBtn" aria-label="时间线" aria-controls="ibFacet"><svg><use href="#i-time"/></svg></button><h2 id="ibScope">收件箱</h2><span id="ibCount"></span>
+     <button id="ibFilters" aria-expanded="false"><svg><use href="#i-filter"/></svg>筛选</button></div>
+    <form id="ibSearch"><svg><use href="#i-search"/></svg><input id="ibQuery" type="search" aria-label="搜索收件箱" placeholder="搜索标题、作者或摘要" autocomplete="off"></form>
+    <section id="ibOptions" hidden>
+     <select id="ibYear" aria-label="会议范围"><option value="">全部会议与来源</option></select>
+     <select id="ibPDF" aria-label="PDF 状态"><option value="all">所有状态</option><option value="ready">有 PDF</option><option value="missing">缺 PDF</option></select>
+     <details open id="ibSessionsBox" hidden><summary>分会场</summary><input id="ibFindSession" type="search" aria-label="查找分会场" placeholder="查找分会场"><div id="ibSessions"></div></details>
+     <button id="ibRepair" hidden>补采缺失 PDF</button>
+    </section>
+    <div id="ibCriteria"></div>
+  </div>
   <div class="ibList" id="ibList" aria-label="论文列表"></div>
-  <button class="ghost" id="ibRepair" hidden>补采缺失 PDF</button>
- <section id="ibReader" class="card" tabindex="-1" hidden aria-label="论文预览"></section>
- </div>
+  <div id="ibBulk" hidden><span id="ibSelected"></span> <select id="ibTopic" aria-label="研究专题"></select> <button id="ibAdd">纳入专题</button>
+   <button data-ib-bulk="read">已读</button><button data-ib-bulk="unread">未读</button>
+   <button data-ib-bulk="star">加星</button><button data-ib-bulk="unstar">移除星标</button></div>
+  <div class="ibTools"><label><input id="ibAll" type="checkbox"> 本页</label><span id="ibRange"></span><button class="iconBtn" id="ibPrev" aria-label="收件箱上一页"><svg><use href="#i-prev"/></svg></button><button class="iconBtn" id="ibNext" aria-label="收件箱下一页"><svg><use href="#i-next"/></svg></button></div>
+ </section>
+ <section id="ibReader" aria-label="论文阅读"></section>
 </div>
-

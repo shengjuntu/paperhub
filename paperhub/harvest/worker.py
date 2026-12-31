@@ -290,7 +290,7 @@ def main():
                             discovery.schedule(db)
                             next_radar_check = time.monotonic() + 30
                         harvested = run_one(db)
-                        analyzed = discovery.run_one(db)
+                        analyzed = discovery.run_one(db, background=True)
                         if not harvested and not analyzed:
                             time.sleep(0.8)
                     except Exception:

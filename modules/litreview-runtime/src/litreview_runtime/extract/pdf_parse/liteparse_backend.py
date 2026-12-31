@@ -53,6 +53,8 @@ def _text_item_to_block(item: Any, page_no: int) -> dict[str, Any]:
         value = _get(item, key, default=None)
         if value is not None:
             block[key] = value
+    if "bbox" not in block and all(k in block for k in ("x","y","width","height")):
+        block["bbox"] = _bbox_to_list(block)
     return block
 
 
@@ -92,7 +94,7 @@ class LiteParseBackend:
             page_no = int(_get(page, "page_num", "page_no", "page", "number", default=idx) or idx)
             text = _get(page, "text", default="") or ""
             markdown = _get(page, "markdown", default=None)
-            raw_blocks = _get(page, "blocks", "text_items", "items", default=None) or []
+            raw_blocks = _get(page, "blocks") or _get(page, "text_items") or _get(page, "items") or []
             blocks: list[dict[str, Any]] = []
             for item in raw_blocks:
                 try:

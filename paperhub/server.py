@@ -43,6 +43,10 @@ def create_app(config_path: str | None = None, db_path_arg: str | None = None) -
     discovery(app, db, cfg)
     reviews(app, db, cfg)
     training(app, db, cfg)
+    from . import reading
+    from .supervise import supervise
+    reading.install(db)
+    supervise(app, db, "paperhub.reading")
     inbox(app, db)
 
     @app.exception_handler(IndexUnavailable)

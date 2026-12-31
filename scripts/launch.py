@@ -5,9 +5,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = ROOT / ".venv"
@@ -44,13 +44,43 @@ def setup(force=False):
         ],
         check=True,
     )
+    # Only install a binary wheel. Missing platform support must not prevent startup.
+    has_liteparse = subprocess.run(
+        [
+            str(PYTHON),
+            "-c",
+            "from importlib.util import find_spec; raise SystemExit(find_spec('liteparse') is None)",
+        ],
+        check=False,
+    )
+    if has_liteparse.returncode:
+        result = subprocess.run(
+            [
+                str(PYTHON),
+                "-m",
+                "pip",
+                "install",
+                "--disable-pip-version-check",
+                "--retries",
+                "1",
+                "--timeout",
+                "15",
+                "--only-binary=:all:",
+                "liteparse==2.26.0",
+            ],
+            check=False,
+        )
+        if result.returncode:
+            print("LiteParse unavailable, using built-in PyMuPDF.", flush=True)
     subprocess.run([str(PYTHON), "-m", "pip", "check"], check=True)
     stamp.write_text(signature, encoding="ascii")
 
 
 def main():
     if sys.version_info < (3, 10):
-        raise SystemExit("PaperHub needs Python 3.10 or later. Python 3.12 is recommended.")
+        raise SystemExit(
+            "PaperHub needs Python 3.10 or later. Python 3.12 is recommended."
+        )
     parser = argparse.ArgumentParser(description="Start PaperHub")
     parser.add_argument("config", nargs="?", help="path to a workspace YAML file")
     parser.add_argument("--setup-only", action="store_true")
@@ -72,7 +102,9 @@ def main():
     try:
         setup(args.repair)
     except subprocess.CalledProcessError as err:
-        raise SystemExit(f"Setup failed ({err.returncode}). Check Python, venv and pip above.") from err
+        raise SystemExit(
+            f"Setup failed ({err.returncode}). Check Python, venv and pip above."
+        ) from err
     if args.setup_only:
         print("PaperHub is ready.")
         return 0

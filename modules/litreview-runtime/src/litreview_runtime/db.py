@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -1106,7 +1106,9 @@ class LitReviewDB:
         params.append(limit)
         with self.connect() as con:
             return list(con.execute(f"""
-                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id
+                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id,
+                       (SELECT r.backend FROM paper_parse_runs r WHERE r.file_id=f.id
+                        AND f.parse_status != 'pending' ORDER BY r.id DESC LIMIT 1) AS last_backend
                 FROM paper_files f LEFT JOIN papers p ON p.id = f.paper_id
                 {where}
                 ORDER BY f.discovered_at DESC LIMIT ?
@@ -1115,7 +1117,9 @@ class LitReviewDB:
     def get_file(self, file_id: int) -> sqlite3.Row | None:
         with self.connect() as con:
             return con.execute("""
-                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id
+                SELECT f.*, disk_path(f.path,f.managed_rel) AS disk_path, p.title AS paper_title, p.source, p.source_id,
+                       (SELECT r.backend FROM paper_parse_runs r WHERE r.file_id=f.id
+                        AND f.parse_status != 'pending' ORDER BY r.id DESC LIMIT 1) AS last_backend
                 FROM paper_files f LEFT JOIN papers p ON p.id = f.paper_id
                 WHERE f.id=?
             """, (file_id,)).fetchone()
@@ -1135,8 +1139,9 @@ class LitReviewDB:
         json_path: str | None = None,
         error_msg: str | None = None,
         diagnostics: dict[str, Any] | None = None,
+        connection=None,
     ) -> int:
-        with self.connect() as con:
+        with nullcontext(connection) if connection is not None else self.connect() as con:
             cur = con.execute(
                 """
                 INSERT INTO paper_parse_runs(file_id, paper_id, backend, status, quality_score, page_count, text_chars,
@@ -1153,8 +1158,8 @@ class LitReviewDB:
             con.execute("UPDATE paper_files SET parse_status=?, error_msg=? WHERE id=?", (status, error_msg, file_id))
             return int(cur.lastrowid)
 
-    def save_pages(self, parse_run_id: int, *, paper_id: int | None, file_id: int, pages: list[dict[str, Any]]) -> None:
-        with self.connect() as con:
+    def save_pages(self, parse_run_id: int, *, paper_id: int | None, file_id: int, pages: list[dict[str, Any]], connection=None) -> None:
+        with nullcontext(connection) if connection is not None else self.connect() as con:
             for page in pages:
                 con.execute(
                     """
@@ -1173,8 +1178,8 @@ class LitReviewDB:
                     ),
                 )
 
-    def replace_chunks(self, parse_run_id: int, *, paper_id: int | None, file_id: int, chunks: list[dict[str, Any]]) -> None:
-        with self.connect() as con:
+    def replace_chunks(self, parse_run_id: int, *, paper_id: int | None, file_id: int, chunks: list[dict[str, Any]], connection=None) -> None:
+        with nullcontext(connection) if connection is not None else self.connect() as con:
             con.execute("DELETE FROM paper_chunks WHERE parse_run_id=?", (parse_run_id,))
             for ch in chunks:
                 text = str(ch.get("text") or "").strip()

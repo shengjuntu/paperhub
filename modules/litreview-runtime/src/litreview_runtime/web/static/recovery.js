@@ -37,7 +37,7 @@
     $('rcBar').innerHTML=Object.keys(labels).map(k=>`<span data-kind="${k}" style="width:${percent(d.counts[k])}"></span>`).join('');
     $('rcSummaryNote').textContent=d.papers?'只有摘要匹配或由 PaperHub 完成的下载才计入时间线。无摘要时保留候选。点击数字筛选论文。':'这个范围内还没有托管论文，请先到“来源与托管”扫描 PDF。';
     $('rcTools').textContent='已确认下载 '+num(d.events)+' 次'+Object.entries(d.by_browser).map(([b,n])=>'　'+b+' '+num(n)).join('');
-    summary={version:'0.9.0',scope:$('rcRoot').value?'single_directory':'all',papers:d.papers,
+    summary={version:'0.10.0',scope:$('rcRoot').value?'single_directory':'all',papers:d.papers,
       counts:d.counts,confirmed_events:d.events,by_browser:d.by_browser,
       imports:sources.map(s=>({browser:s.browser,completed:s.summary.completed,with_sha:s.summary.with_sha,
         confirmed:s.summary.confirmed,candidate:s.summary.candidate,conflict:s.summary.conflict,unmatched:s.summary.unmatched}))};

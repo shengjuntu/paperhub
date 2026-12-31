@@ -72,6 +72,7 @@ def parse_file_to_store(
     password: str | None = None,
     quiet: bool = True,
     num_workers: int = 4,
+    automatic: bool = False,
 ) -> dict[str, object]:
     out_dir = db.path.resolve().parent / "artifacts" / db.path.name / f"file_{file_id}" / uuid4().hex
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -149,28 +150,39 @@ def parse_file_to_store(
         "artifacts": serial.get("artifacts") or [],
         "first_attempt": _serialise_result(first) if fallback_used else None,
     }
-    run_id = db.create_parse_run(
-        file_id=file_id,
-        paper_id=paper_id,
-        backend=result.backend,
-        status=result.status,
-        quality_score=result.quality.score,
-        page_count=len(result.pages),
-        text_chars=len(text),
-        markdown_path=md_path,
-        text_path=txt_path,
-        json_path=json_path,
-        error_msg=result.error_msg,
-        diagnostics=diagnostics,
-    )
-    db.save_pages(run_id, paper_id=paper_id, file_id=file_id, pages=serial["pages"])
     literal=any(a.get("name")=="literal_pdf_fallback" for a in serial.get("artifacts", []))
     if serial["pages"] and not literal:
         chunks=[{**ch,"page_start":pg["page_no"],"page_end":pg["page_no"]}
                 for pg in serial["pages"] for ch in chunk_text(pg.get("text") or pg.get("markdown") or "")]
     else:
         chunks=chunk_text(text)
-    db.replace_chunks(run_id, paper_id=paper_id, file_id=file_id, chunks=chunks)
+    # Publish pages, chunks and status together. A killed worker leaves a pending file.
+    with db.connect() as con:
+        con.execute("BEGIN IMMEDIATE")
+        current = con.execute("SELECT paper_id,sha256,parse_status FROM paper_files WHERE id=?", (file_id,)).fetchone()
+        if current is None or current["paper_id"] != paper_id or (
+            file_sha256 and current["sha256"] and file_sha256 != current["sha256"] and automatic
+        ):
+            raise ValueError("文件已经变化，请重新检查")
+        if automatic and current["parse_status"] not in (None, "pending"):
+            raise ValueError("该文件已由其他任务解析")
+        run_id = db.create_parse_run(
+            connection=con,
+            file_id=file_id,
+            paper_id=paper_id,
+            backend=result.backend,
+            status=result.status,
+            quality_score=result.quality.score,
+            page_count=len(result.pages),
+            text_chars=len(text),
+            markdown_path=md_path,
+            text_path=txt_path,
+            json_path=json_path,
+            error_msg=result.error_msg,
+            diagnostics=diagnostics,
+        )
+        db.save_pages(run_id, paper_id=paper_id, file_id=file_id, pages=serial["pages"], connection=con)
+        db.replace_chunks(run_id, paper_id=paper_id, file_id=file_id, chunks=chunks, connection=con)
     return {
         "parse_run_id": run_id,
         "backend": result.backend,

@@ -34,7 +34,7 @@
       </div>
       <div class="vSplit">
         <label>扫描频率<select id="vEvery"><option value="0">仅手动</option><option value="5">每 5 分钟</option><option value="30">每 30 分钟</option><option value="60">每小时</option><option value="1440">每天</option></select></label>
-        <div class="vChecks"><label class="check"><input type="checkbox" id="vDeep" checked>包含子目录</label><label class="check"><input type="checkbox" id="vIndex" checked>扫描后提取正文并更新索引</label></div>
+        <div class="vChecks"><label class="check"><input type="checkbox" id="vDeep" checked>包含子目录</label><label class="check"><input type="checkbox" id="vIndex" checked>扫描后更新全文索引（PDF 自动解析）</label></div>
       </div>
       <details id="vSkipBox"><summary>可选 · 排除子目录</summary>
         <label>每行一个相对路径<textarea id="vSkip" rows="3" placeholder="临时文件&#10;ASR/备份"></textarea></label>

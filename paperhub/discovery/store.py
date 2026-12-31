@@ -155,14 +155,22 @@ def job_list(db, tid=None):
         ]
 
 
-def run_one(db):
+def run_one(db, *, background=False):
+    # The Web application runs a dedicated PDF consumer. Let it publish first,
+    # without blocking the acquisition loop or parsing the same files twice.
+    ready = ""
+    if background:
+        ready = """AND NOT (j.kind='search_build'
+            AND coalesce(json_extract(j.input_json,'$.parse_pending'),0)
+            AND EXISTS (SELECT 1 FROM reading_tasks r JOIN paper_files f ON f.id=r.file_id
+                WHERE r.state IN ('running','waiting') AND f.discovered_at<=j.created_at))"""
     with db.connect() as c:
         c.execute("BEGIN IMMEDIATE")
         row = c.execute("""SELECT j.* FROM jobs j JOIN discovery_jobs d ON j.id=d.id WHERE j.status='pending'
                      AND NOT (j.kind='search_build' AND json_type(j.input_json,'$.batches') IS 'array'
                      AND EXISTS (SELECT 1 FROM jobs h WHERE h.kind='collect_local' AND h.id<j.id
                          AND h.status IN ('pending','running') AND json_extract(h.input_json,'$.prepare_index')=1))
-                     ORDER BY j.id LIMIT 1""").fetchone()
+                     """ + ready + " ORDER BY j.id LIMIT 1").fetchone()
         if not row:
             return False
         jid = row["id"]
@@ -179,6 +187,7 @@ def run_one(db):
             from .index import recluster as publish
         elif row["kind"] == "search_build":
             from .index import publish
+            params["pdf_worker"] = background
         else:
             raise ValueError(f"未知的分析任务 {row['kind']}")
         publish(db, jid, params)

@@ -97,13 +97,16 @@ def progress(db, jid, percent, **details):
         )
 
 
-def parse_pending(db, jid, batch=None):
+def parse_pending(db, jid, batch=None, *, pdf_worker=False):
     from litreview_runtime.parse_pipeline import parse_file_to_store
+    from paperhub.reading import default_backend
 
     sql = """SELECT f.id,disk_path(f.path,f.managed_rel) path,f.paper_id FROM paper_files f
         WHERE f.paper_id IS NOT NULL AND f.file_type IN ('pdf','txt','md')
         AND (f.parse_status IS NULL OR f.parse_status='pending')"""
     args = ()
+    if pdf_worker:
+        sql += " AND f.file_type!='pdf'"
     if batch:
         batches = json.dumps(batch if isinstance(batch, list) else [batch])
         sql += """ AND (EXISTS (SELECT 1 FROM harvest_items h WHERE h.job IN (SELECT value FROM json_each(?))
@@ -134,7 +137,8 @@ def parse_pending(db, jid, batch=None):
                 file_id=f["id"],
                 path=Path(f["path"]),
                 paper_id=f["paper_id"],
-                backend_name="simple",
+                backend_name=default_backend() if f["path"].lower().endswith(".pdf") else "simple",
+                num_workers=1,
                 ocr_enabled=False,
             )
             if result["status"] != "success":
@@ -358,7 +362,7 @@ def publish(db, jid, params):
         "mode", "legacy" if params.get("clusters") is not None and "batch" not in params else "incremental"
     )
     details = (
-        parse_pending(db, jid, params.get("batches", params.get("batch")))
+        parse_pending(db, jid, params.get("batches", params.get("batch")), pdf_worker=params.get("pdf_worker", False))
         if params.get("parse_pending")
         else {}
     )

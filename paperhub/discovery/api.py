@@ -458,10 +458,10 @@ def mount(app, db, cfg):
     def queue(state: Literal["pending", "failed", "empty", "all"] = "all", page: int = Query(1, ge=1)):
         base = """WITH latest AS (SELECT file_id,max(id) id FROM paper_parse_runs GROUP BY file_id),
             files AS (SELECT f.id,f.paper_id,p.title,f.path,
-            CASE WHEN f.parse_status='pending' OR r.id IS NULL THEN 'pending' WHEN r.status='failed' THEN 'failed'
+            CASE WHEN f.parse_status='failed' THEN 'failed' WHEN f.parse_status='pending' OR r.id IS NULL THEN 'pending' WHEN r.status='failed' THEN 'failed'
             WHEN COALESCE(r.text_chars,0)=0 OR NOT EXISTS
             (SELECT 1 FROM paper_pages pg WHERE pg.parse_run_id=r.id AND length(trim(pg.text))>0) THEN 'empty'
-            ELSE 'ready' END state,r.error_msg FROM paper_files f LEFT JOIN latest l ON l.file_id=f.id
+            ELSE 'ready' END state,coalesce(f.error_msg,r.error_msg) error_msg FROM paper_files f LEFT JOIN latest l ON l.file_id=f.id
             LEFT JOIN paper_parse_runs r ON r.id=l.id LEFT JOIN papers p ON p.id=f.paper_id)
             """
         condition = " WHERE state IN ('pending','empty','failed') AND (?='all' OR state=?)"

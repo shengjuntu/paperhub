@@ -22,6 +22,7 @@ function showTab(name) {
     previousTab=document.querySelector('.nav.active')?.dataset.tab||'dashboard';previousY=window.scrollY;
   }
   document.getElementById('feedback').hidden=true;
+  document.getElementById('advancedNav').open=false;
   window.scrollTo(0,0);
   document.dispatchEvent(new CustomEvent('workspace-tab',{detail:name}));
   document.querySelectorAll('.nav').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
@@ -89,6 +90,14 @@ async function searchEvidence() {
     </div>`).join('') || '<p>无证据片段</p>';
 }
 
+function backendText(backend) {
+  return ({simple:'PyMuPDF',liteparse:'LiteParse'})[backend] || backend || '';
+}
+function parseLabel(f) {
+  const state=({success:'已解析',failed:'解析失败',pending:'等待解析'})[f.parse_status] || '等待解析';
+  const name=f.file_type==='pdf'?backendText(f.last_backend):f.last_backend;
+  return esc(name?state+' · '+name:state);
+}
 async function loadFiles() {
   const q = document.getElementById('fileQ').value;
   const qs = new URLSearchParams({limit:'100'});
@@ -97,7 +106,7 @@ async function loadFiles() {
   document.getElementById('files').innerHTML = (data.items || []).map(f => `
     <div class="item fileItem">
       <div class="title">${esc(f.paper_title || f.path.split(/[\\/]/).pop())}</div>
-      <div class="meta">file #${esc(f.id)} · paper #${esc(f.paper_id || '-')} · ${esc(f.file_type || '')} · ${fmtBytes(f.size_bytes)} · parse: ${esc(f.parse_status || 'pending')}</div>
+      <div class="meta">file #${esc(f.id)} · paper #${esc(f.paper_id || '-')} · ${esc(f.file_type || '')} · ${fmtBytes(f.size_bytes)} · ${parseLabel(f)}</div>
       <div class="path">${esc(f.path)}</div>
       <div class="actions">
         ${f.paper_id ? `<button class="small paperBtn" data-paper-id="${esc(f.paper_id)}">详情</button>` : ''}
@@ -195,7 +204,7 @@ async function loadPaperDetail(paperId) {
     </section>
     <section class="card">
       <h3>解析记录</h3>
-      ${runs.map(r => `<div class="item"><div class="title">run #${esc(r.id)} · ${esc(r.backend)} · ${esc(r.status)}</div><div class="meta">quality=${esc(r.quality_score)} · pages=${esc(r.page_count)} · chars=${esc(r.text_chars)} · ${esc(r.created_at)}</div>${r.error_msg ? `<div class="error">${esc(r.error_msg)}</div>` : ''}<div class="actions"><button class="small pagesBtn" data-run-id="${esc(r.id)}">查看页面</button><button class="small chunksBtn" data-run-id="${esc(r.id)}">查看片段</button><button class="small ghost diagnosticsBtn" data-run-id="${esc(r.id)}">诊断</button><button class="small ghost jsonBtn" data-run-id="${esc(r.id)}">JSON</button>${r.text_path ? `<a class="smallLink" target="_blank" href="/v1/parse-runs/${esc(r.id)}/text">Text</a>` : ''}${r.markdown_path ? `<a class="smallLink" target="_blank" href="/v1/parse-runs/${esc(r.id)}/markdown">Markdown</a>` : ''}</div><div id="run-extra-${esc(r.id)}" class="nested"></div></div>`).join('') || '<p>暂无解析记录</p>'}
+      ${runs.map(r => `<div class="item"><div class="title">run #${esc(r.id)} · ${esc(backendText(r.backend))} · ${esc(r.status)}</div><div class="meta">quality=${esc(r.quality_score)} · pages=${esc(r.page_count)} · chars=${esc(r.text_chars)} · ${esc(r.created_at)}</div>${r.error_msg ? `<div class="error">${esc(r.error_msg)}</div>` : ''}<div class="actions"><button class="small pagesBtn" data-run-id="${esc(r.id)}">查看页面</button><button class="small chunksBtn" data-run-id="${esc(r.id)}">查看片段</button><button class="small ghost diagnosticsBtn" data-run-id="${esc(r.id)}">诊断</button><button class="small ghost jsonBtn" data-run-id="${esc(r.id)}">JSON</button>${r.text_path ? `<a class="smallLink" target="_blank" href="/v1/parse-runs/${esc(r.id)}/text">Text</a>` : ''}${r.markdown_path ? `<a class="smallLink" target="_blank" href="/v1/parse-runs/${esc(r.id)}/markdown">Markdown</a>` : ''}</div><div id="run-extra-${esc(r.id)}" class="nested"></div></div>`).join('') || '<p>暂无解析记录</p>'}
     </section>
     <section class="card">
       <h3>最近提取的片段</h3>
@@ -440,6 +449,7 @@ async function refreshAll() {
 }
 
 wireEvents();
-refreshAll().then(() => {
+document.addEventListener('DOMContentLoaded', () => {
   if (window.INITIAL_PAPER_ID) loadPaperDetail(window.INITIAL_PAPER_ID).catch(showError);
-}).catch(showError);
+  else showTab('inbox');
+});
